@@ -303,7 +303,7 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
   if (!trends.length) {
     return (
       <div className="volc-chart-sub" style={{ padding: '12px 0' }}>
-        Log at least two sessions of an exercise to see strength trend upticks.
+        Log at least two sessions of an exercise to see strength trends.
       </div>
     );
   }
@@ -313,16 +313,17 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
   const maxMs = allDates.length > 1 ? Date.parse(allDates[allDates.length - 1]) : minMs + 86_400_000;
   const spanMs = Math.max(86_400_000, maxMs - minMs);
 
-  const maxPct = Math.max(
-    5,
-    ...trends.flatMap((t) =>
-      t.points.map((p) => ((p.e1rm - t.start_e1rm) / t.start_e1rm) * 100)
-    )
-  );
+  const allE1rms = trends.flatMap((t) => t.points.map((p) => p.e1rm));
+  const rawMin = Math.min(...allE1rms);
+  const rawMax = Math.max(...allE1rms);
+  const spanKg = Math.max(5, rawMax - rawMin);
+  const minKg = Math.max(0, Math.floor(rawMin - spanKg * 0.1));
+  const maxKg = Math.ceil(rawMax + spanKg * 0.1);
+  const rangeKg = Math.max(1, maxKg - minKg);
 
   const W = 520;
   const H = 136;
-  const padL = 34;
+  const padL = 42;
   const padR = 12;
   const padT = 12;
   const padB = 22;
@@ -330,14 +331,14 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
   const plotH = H - padT - padB;
 
   const xForDate = (date: string) => padL + ((Date.parse(date) - minMs) / spanMs) * plotW;
-  const yForPct = (pct: number) => padT + plotH - (Math.max(0, pct) / maxPct) * plotH;
+  const yForKg = (kg: number) => padT + plotH - ((kg - minKg) / rangeKg) * plotH;
 
   return (
     <div className="volc-trends-wrap">
-      <svg viewBox={`0 0 ${W} ${H}`} className="volc-trends-svg" role="img" aria-label="Top 3 strength trend upticks">
+      <svg viewBox={`0 0 ${W} ${H}`} className="volc-trends-svg" role="img" aria-label="Strength trends">
         {[0, 0.5, 1].map((frac) => {
-          const val = Math.round(maxPct * frac);
-          const y = yForPct(maxPct * frac);
+          const val = Math.round(minKg + rangeKg * frac);
+          const y = yForKg(minKg + rangeKg * frac);
           return (
             <g key={frac}>
               <line
@@ -350,7 +351,7 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
                 strokeWidth="1"
               />
               <text x={padL - 6} y={y + 3} fill="#666666" fontSize="9.5" textAnchor="end">
-                +{val}%
+                {val} kg
               </text>
             </g>
           );
@@ -371,10 +372,12 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
 
         {trends.map((t, idx) => {
           const color = TREND_COLORS[idx % TREND_COLORS.length];
-          const pts = t.points.map((p) => {
-            const pct = ((p.e1rm - t.start_e1rm) / t.start_e1rm) * 100;
-            return { x: xForDate(p.date), y: yForPct(pct), date: p.date, e1rm: p.e1rm };
-          });
+          const pts = t.points.map((p) => ({
+            x: xForDate(p.date),
+            y: yForKg(p.e1rm),
+            date: p.date,
+            e1rm: p.e1rm,
+          }));
           const pathD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
           return (
             <g key={t.name}>
@@ -914,7 +917,7 @@ function VolcMcpApp() {
           <div className="volc-card">
             <div>
               <div className="volc-chart-title">Strength Trends</div>
-              <div className="volc-chart-sub">Top 3 upticks · estimated 1RM</div>
+              <div className="volc-chart-sub">Estimated 1RM</div>
             </div>
             <StrengthTrendsChart trends={strengthTrends} />
           </div>
