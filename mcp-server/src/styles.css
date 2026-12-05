@@ -44,10 +44,10 @@ body {
   width: 100%;
   background: var(--bg);
   color: var(--text);
-  padding: 16px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   border-radius: 14px;
   border: 1px solid var(--border);
   overflow: hidden;
@@ -150,14 +150,44 @@ body {
 }
 
 @media (max-width: 560px) {
+  .volc-shell {
+    padding: 8px;
+    gap: 10px;
+    border-radius: 10px;
+  }
   .volc-header {
     grid-template-columns: auto auto;
-    row-gap: 8px;
+    row-gap: 6px;
+    padding-bottom: 10px;
   }
   .volc-header-status {
     grid-column: 1 / -1;
     order: 3;
     justify-content: flex-start;
+  }
+  .volc-card {
+    padding: 10px;
+    gap: 10px;
+  }
+  .volc-kpi-grid {
+    gap: 6px;
+  }
+  .volc-kpi-card {
+    padding: 9px 10px;
+  }
+  .volc-charts-grid {
+    gap: 10px;
+  }
+  .volc-exercise-row {
+    gap: 8px;
+    padding: 8px 0;
+  }
+  .volc-exercise-load {
+    min-width: 48px;
+  }
+  .volc-btn-primary {
+    padding: 8px 12px;
+    font-size: 12px;
   }
 }
 
@@ -245,10 +275,10 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .volc-card-header {
