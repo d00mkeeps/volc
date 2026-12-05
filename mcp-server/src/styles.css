@@ -24,8 +24,11 @@
 
 html,
 body {
-  background: transparent;
+  background: var(--bg);
   color: var(--text);
+  color-scheme: dark;
+  width: 100%;
+  overflow-x: hidden;
   font-family: var(--font);
   font-size: 13px;
   line-height: 1.45;
@@ -38,14 +41,13 @@ body {
 
 .volc-shell {
   position: relative;
+  width: 100%;
   background: var(--bg);
   color: var(--text);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 780px;
-  margin: 0 auto;
   border-radius: 14px;
   border: 1px solid var(--border);
   overflow: hidden;
