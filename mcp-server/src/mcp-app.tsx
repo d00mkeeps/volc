@@ -240,6 +240,7 @@ function VolcMcpApp() {
   const [backendError, setBackendError] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const applyPayload = useCallback((payload: VolcPayload | undefined) => {
     if (!payload) return;
@@ -267,17 +268,35 @@ function VolcMcpApp() {
   useAutoResize(app);
 
   const callToolAndSync = useCallback(
-    async (name: string, args: Record<string, unknown>, contextSummary?: string) => {
+    async (
+      name: string,
+      args: Record<string, unknown>,
+      contextSummary?: string,
+      options?: { preserveTab?: TabKey; preserveTimeframe?: TimeframeKey }
+    ) => {
       if (!app) return;
       setBusyAction(name);
+      setActionError(null);
       try {
         const res = await app.callServerTool({ name, arguments: args });
-        applyPayload(res.structuredContent as VolcPayload | undefined);
+        const payload = res.structuredContent as VolcPayload | undefined;
+        applyPayload(
+          payload
+            ? {
+                ...payload,
+                ...(options?.preserveTab ? { active_tab: options.preserveTab } : {}),
+                ...(options?.preserveTimeframe ? { timeframe: options.preserveTimeframe } : {}),
+              }
+            : undefined
+        );
         if (contextSummary && app.getHostCapabilities()?.updateModelContext) {
           await app.updateModelContext({
             content: [{ type: 'text', text: contextSummary }],
           });
         }
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Request failed');
+        throw err;
       } finally {
         setBusyAction(null);
       }
@@ -285,25 +304,61 @@ function VolcMcpApp() {
     [app, applyPayload]
   );
 
-  const handleSelectTab = async (tab: TabKey) => {
+  const handleSelectTab = (tab: TabKey) => {
     setActiveTab(tab);
     if (tab === 'progress' && !dashboard && app) {
-      await callToolAndSync('get_progress', { timeframe });
+      void callToolAndSync('get_progress', { timeframe }, undefined, { preserveTab: 'progress' });
     }
   };
 
-  const handleSelectTimeframe = async (tf: TimeframeKey) => {
+  const handleSelectTimeframe = (tf: TimeframeKey) => {
     setTimeframe(tf);
-    await callToolAndSync('get_progress', { timeframe: tf });
+    if (!dashboard && app) {
+      void callToolAndSync('get_progress', { timeframe: tf }, undefined, {
+        preserveTab: 'progress',
+        preserveTimeframe: tf,
+      });
+    }
+  };
+
+  const handleRefresh = () => {
+    void callToolAndSync('get_progress', { timeframe }, undefined, {
+      preserveTab: activeTab,
+      preserveTimeframe: timeframe,
+    });
   };
 
   const handleStartWorkout = async () => {
     if (!upcoming) return;
-    await callToolAndSync(
-      'start_workout',
-      { workout_id: upcoming.id },
-      `User started Volc workout: ${upcoming.title}`
-    );
+    const prevSession = session;
+    const optimisticSession: ActiveWorkoutSession = {
+      sessionId: `optimistic-${Date.now()}`,
+      workoutId: upcoming.id,
+      title: upcoming.title,
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      status: 'in_progress',
+      logs: upcoming.exercises.flatMap((ex) =>
+        Array.from({ length: Math.max(1, ex.sets) }, (_, i) => ({
+          exerciseId: ex.id,
+          setIndex: i + 1,
+          reps: parseInt(ex.repRange, 10) || 10,
+          weight: ex.targetWeight,
+          completed: false,
+        }))
+      ),
+    };
+    setSession(optimisticSession);
+    try {
+      await callToolAndSync(
+        'start_workout',
+        { workout_id: upcoming.id },
+        `User started Volc workout: ${upcoming.title}`,
+        { preserveTab: 'upcoming' }
+      );
+    } catch {
+      setSession(prevSession);
+    }
   };
 
   const handleToggleSet = (exerciseId: string, setIndex: number) => {
@@ -321,17 +376,33 @@ function VolcMcpApp() {
   };
 
   const handleCompleteWorkout = async () => {
+    const prevSession = session;
+    const prevTab = activeTab;
     const completedSetsPayload =
       session?.logs.map((l) => ({
         exercise_id: l.exerciseId,
         set_index: l.setIndex,
         completed: l.completed,
       })) ?? [];
-    await callToolAndSync(
-      'complete_workout',
-      { completed_sets: completedSetsPayload },
-      `User finished Volc workout "${session?.title ?? upcoming?.title ?? 'Workout'}" (${completedSetsPayload.filter((s) => s.completed).length}/${completedSetsPayload.length} sets completed). Ask how it went and offer to log any notes or weight fluctuations.`
-    );
+    if (session) {
+      setSession({
+        ...session,
+        status: 'completed',
+        completedAt: new Date().toISOString(),
+      });
+    }
+    setActiveTab('progress');
+    try {
+      await callToolAndSync(
+        'complete_workout',
+        { completed_sets: completedSetsPayload },
+        `User finished Volc workout "${session?.title ?? upcoming?.title ?? 'Workout'}" (${completedSetsPayload.filter((s) => s.completed).length}/${completedSetsPayload.length} sets completed). Ask how it went and offer to log any notes or weight fluctuations.`,
+        { preserveTab: 'progress', preserveTimeframe: timeframe }
+      );
+    } catch {
+      setSession(prevSession);
+      setActiveTab(prevTab);
+    }
   };
 
   const totalPlannedSets = useMemo(
@@ -363,8 +434,11 @@ function VolcMcpApp() {
 
   const isSessionActive = session?.status === 'in_progress';
 
+  const isSyncing = busyAction !== null;
+
   return (
-    <div className="volc-shell">
+    <div className={`volc-shell${isSyncing ? ' is-syncing' : ''}`}>
+      {isSyncing && <div className="volc-sync-bar" aria-hidden="true" />}
       <header className="volc-header">
         <div className="volc-brand">
           <svg width="24" height="20" viewBox="10 16 80 68" fill="none" aria-hidden="true">
@@ -424,9 +498,11 @@ function VolcMcpApp() {
         </div>
       </header>
 
-      {error && (
-        <div className="volc-card" style={{ borderColor: 'rgba(255, 69, 58, 0.4)' }}>
-          <div style={{ color: 'var(--red)', fontSize: 12 }}>Connection error: {error.message}</div>
+      {(error || actionError) && (
+        <div className="volc-card volc-fade-in" style={{ borderColor: 'rgba(255, 69, 58, 0.4)' }}>
+          <div style={{ color: 'var(--red)', fontSize: 12 }}>
+            Connection error: {error?.message || actionError}
+          </div>
         </div>
       )}
 
@@ -460,7 +536,7 @@ function VolcMcpApp() {
       )}
 
       {activeTab === 'upcoming' && upcoming && (
-        <section className="volc-card">
+        <section key="upcoming" className="volc-card volc-fade-in">
           <div className="volc-card-header">
             <div>
               <div className="volc-eyebrow">
@@ -483,16 +559,14 @@ function VolcMcpApp() {
               <button
                 type="button"
                 className="volc-btn-primary"
-                disabled={busyAction === 'start_workout'}
                 onClick={handleStartWorkout}
               >
-                {busyAction === 'start_workout' ? 'Starting…' : 'Start Workout'}
+                Start Workout
               </button>
             ) : (
               <button
                 type="button"
                 className="volc-btn-primary"
-                disabled={busyAction === 'complete_workout'}
                 onClick={handleCompleteWorkout}
               >
                 {busyAction === 'complete_workout'
@@ -509,20 +583,22 @@ function VolcMcpApp() {
                 <div key={ex.id} className="volc-exercise-row">
                   <div>
                     <div className="volc-exercise-name">{ex.name}</div>
-                    {isSessionActive && exLogs.length > 0 && (
-                      <div className="volc-set-chips">
-                        {exLogs.map((log) => (
-                          <button
-                            key={log.setIndex}
-                            type="button"
-                            className={`volc-set-chip tabular${log.completed ? ' done' : ''}`}
-                            onClick={() => handleToggleSet(ex.id, log.setIndex)}
-                          >
-                            {log.setIndex}
-                          </button>
-                        ))}
+                    <div className={`volc-set-chips-wrap${isSessionActive && exLogs.length > 0 ? ' open' : ''}`}>
+                      <div className="volc-set-chips-inner">
+                        <div className="volc-set-chips">
+                          {exLogs.map((log) => (
+                            <button
+                              key={log.setIndex}
+                              type="button"
+                              className={`volc-set-chip tabular${log.completed ? ' done' : ''}`}
+                              onClick={() => handleToggleSet(ex.id, log.setIndex)}
+                            >
+                              {log.setIndex}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                   <div className="volc-exercise-prescription tabular">
                     {ex.sets} × {ex.repRange}
@@ -536,7 +612,7 @@ function VolcMcpApp() {
       )}
 
       {activeTab === 'progress' && currentTfData && (
-        <>
+        <div key="progress" className="volc-progress-view volc-fade-in">
           <div className="volc-timeframe-bar">
             <div className="volc-tabs" aria-label="Timeframe">
               {TIMEFRAME_LABELS.map((tf) => (
@@ -554,9 +630,12 @@ function VolcMcpApp() {
               type="button"
               className="volc-btn-secondary"
               disabled={busyAction === 'get_progress'}
-              onClick={() => callToolAndSync('get_progress', { timeframe })}
+              onClick={handleRefresh}
             >
-              {busyAction === 'get_progress' ? 'Syncing…' : '↻ Refresh'}
+              <span className={`volc-refresh-icon${busyAction === 'get_progress' ? ' spinning' : ''}`} aria-hidden="true">
+                ↻
+              </span>{' '}
+              {busyAction === 'get_progress' ? 'Syncing…' : 'Refresh'}
             </button>
           </div>
 
@@ -614,7 +693,7 @@ function VolcMcpApp() {
               ))}
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );
