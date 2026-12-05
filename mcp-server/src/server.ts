@@ -318,13 +318,39 @@ async function fetchLiveDashboard(
   }
 }
 
+async function fetchUserDisplayName(overrideToken?: string): Promise<string | null> {
+  const token = overrideToken || VOLC_API_TOKEN;
+  if (!token) return null;
+  try {
+    const res = await fetch(`${VOLC_BACKEND_URL}/db/user-profile`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) return null;
+    const profile = (await res.json()) as Record<string, unknown>;
+    const raw =
+      (typeof profile.first_name === 'string' && profile.first_name.trim()) ||
+      (typeof profile.display_name === 'string' && profile.display_name.trim()) ||
+      (typeof profile.full_name === 'string' && profile.full_name.trim()) ||
+      (typeof profile.name === 'string' && profile.name.trim()) ||
+      (typeof profile.username === 'string' && profile.username.trim()) ||
+      null;
+    return raw || null;
+  } catch {
+    return null;
+  }
+}
+
 function buildSnapshotPayload(
   activeTab: 'upcoming' | 'progress',
   timeframe: TimeframeKey,
   dashboard: AllTimeframeData | null,
   source: 'backend' | 'unavailable',
   error?: string,
-  upcomingOverride?: UpcomingWorkout | null
+  upcomingOverride?: UpcomingWorkout | null,
+  userName?: string | null
 ) {
   return {
     active_tab: activeTab,
@@ -332,6 +358,7 @@ function buildSnapshotPayload(
     data_source: source,
     backend_error: error ?? null,
     backend_url: VOLC_BACKEND_URL,
+    user_name: userName ?? null,
     upcoming_workout: dashboard ? (upcomingOverride ?? cachedUpcomingWorkout) : null,
     active_session: dashboard ? activeSession : null,
     dashboard,
@@ -403,17 +430,20 @@ const renderVolcAppView = async (
   verb: string
 ) => {
   const token = effectiveToken();
-  const { data, source, error } = await fetchDashboard();
+  const [{ data, source, error }, userName] = await Promise.all([
+    fetchDashboard(),
+    fetchUserDisplayName(token),
+  ]);
 
   if (!data) {
     return {
       content: [{ type: 'text' as const, text: `Volc unavailable: ${error || 'Backend unreachable.'}` }],
-      structuredContent: buildSnapshotPayload(tab, timeframe, null, source, error),
+      structuredContent: buildSnapshotPayload(tab, timeframe, null, source, error, undefined, userName),
     };
   }
 
   const { upcoming } = token ? await fetchUserWorkouts(token) : { upcoming: null };
-  const payload = buildSnapshotPayload(tab, timeframe, data, source, undefined, upcoming);
+  const payload = buildSnapshotPayload(tab, timeframe, data, source, undefined, upcoming, userName);
 
   const workoutLine = upcoming
     ? `Next workout: ${upcoming.title} (${upcoming.exercises.length} exercises, ${upcoming.exercises.reduce((acc, ex) => acc + ex.sets, 0)} sets).`

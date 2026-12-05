@@ -81,6 +81,7 @@ interface VolcPayload {
   data_source?: 'backend' | 'unavailable';
   backend_error?: string | null;
   backend_url?: string;
+  user_name?: string | null;
   upcoming_workout?: UpcomingWorkout | null;
   active_session?: ActiveWorkoutSession | null;
   dashboard?: AllTimeframeData | null;
@@ -237,6 +238,7 @@ function VolcMcpApp() {
   const [dashboard, setDashboard] = useState<AllTimeframeData | null>(null);
   const [dataSource, setDataSource] = useState<'backend' | 'unavailable'>('unavailable');
   const [backendError, setBackendError] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const applyPayload = useCallback((payload: VolcPayload | undefined) => {
@@ -248,6 +250,7 @@ function VolcMcpApp() {
     if ('dashboard' in payload) setDashboard(payload.dashboard ?? null);
     if (payload.data_source) setDataSource(payload.data_source);
     if ('backend_error' in payload) setBackendError(payload.backend_error ?? null);
+    if ('user_name' in payload) setUserName(payload.user_name ?? null);
   }, []);
 
   const { app, isConnected, error } = useApp({
@@ -368,6 +371,14 @@ function VolcMcpApp() {
             <polygon points="10,84 41,16 44.5,31 24.5,74 75.5,74 55.5,31 59,16 90,84" fill="#f84f3e" />
           </svg>
           <span className="volc-title">Volc</span>
+          {userName && (
+            <>
+              <span className="volc-brand-sep" aria-hidden="true" />
+              <span className="volc-user-name" title={userName}>
+                {userName}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="volc-header-status">
