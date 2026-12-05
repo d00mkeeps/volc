@@ -352,14 +352,33 @@ class WorkoutService(BaseDBService):
                     f"Creating {len(workout_data['workout_exercises'])} exercises for workout: {workout_id}"
                 )
 
+                try:
+                    from app.services.llm.exercise_router import exercise_router
+
+                    await exercise_router.resolve_exercises(
+                        workout_data["workout_exercises"]
+                    )
+                except Exception as route_err:
+                    logger.warning(f"Exercise routing skipped: {route_err}")
+
                 for index, exercise in enumerate(workout_data["workout_exercises"]):
                     # Extract exercise data
-                    exercise_name = exercise.get("name")
+                    raw_exercise_name = exercise.get("name")
+                    canonical_name = exercise.get("canonical_name")
+                    exercise_name = canonical_name or raw_exercise_name
                     definition_id = exercise.get("definition_id")
                     order_index = exercise.get("order_index") or index
+                    ex_notes = exercise.get("notes")
+                    if (
+                        canonical_name
+                        and raw_exercise_name
+                        and canonical_name.lower() != raw_exercise_name.strip().lower()
+                    ):
+                        tag = f"Logged as '{raw_exercise_name.strip()}'"
+                        ex_notes = f"{tag} · {ex_notes}" if ex_notes else tag
 
                     logger.info(
-                        f"Creating exercise {index + 1}/{len(workout_data['workout_exercises'])}: {exercise_name}"
+                        f"Creating exercise {index + 1}/{len(workout_data['workout_exercises'])}: {exercise_name} (def={definition_id})"
                     )
 
                     # Insert exercise
@@ -371,7 +390,7 @@ class WorkoutService(BaseDBService):
                                 "name": exercise_name,
                                 "definition_id": definition_id,
                                 "order_index": order_index,
-                                "notes": exercise.get("notes"),  # ADD THIS LINE
+                                "notes": ex_notes,
                             }
                         )
                         .execute()

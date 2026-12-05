@@ -410,10 +410,80 @@ body {
   color: var(--text);
 }
 
+.volc-exercise-name-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 0.14s ease;
+}
+
+.volc-exercise-name-btn:hover {
+  color: var(--volc-light);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(248, 79, 62, 0.55);
+}
+
+.volc-modal-backdrop-top {
+  z-index: 55;
+}
+
+.volc-exercise-info-body {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
 .volc-exercise-muscle {
   font-size: 11px;
   color: var(--text-dim);
   margin-top: 1px;
+}
+
+.volc-exercise-desc-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 0 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  display: block;
+  width: 100%;
+  font-family: var(--font);
+}
+
+.volc-exercise-desc-text {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: color 0.15s ease;
+}
+
+.volc-exercise-desc-btn:hover .volc-exercise-desc-text {
+  color: var(--text-muted);
+}
+
+.volc-exercise-desc-btn.expanded .volc-exercise-desc-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  color: var(--text-muted);
 }
 
 .volc-exercise-prescription {
@@ -451,10 +521,37 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 2px;
+  padding: 6px 4px;
+  margin-left: -4px;
+  margin-right: -4px;
+}
+
+@keyframes volcChipPop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes volcGreenBurst {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
 }
 
 .volc-set-chip {
+  position: relative;
   appearance: none;
   border: 1px solid var(--border-strong);
   background: var(--bg);
@@ -479,6 +576,22 @@ body {
   background: rgba(48, 209, 88, 0.14);
   border-color: rgba(48, 209, 88, 0.5);
   color: var(--green);
+}
+
+.volc-set-chip.done.burst {
+  animation: volcChipPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 10px rgba(48, 209, 88, 0.35);
+}
+
+.volc-set-chip.done.burst::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 8px;
+  border: 2px solid var(--green);
+  background: radial-gradient(circle, rgba(48, 209, 88, 0.35) 0%, transparent 70%);
+  pointer-events: none;
+  animation: volcGreenBurst 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .volc-set-chip:active {
@@ -539,6 +652,11 @@ body {
   font-weight: 600;
   color: var(--text);
   margin-bottom: 2px;
+}
+
+.volc-chart-title-lg {
+  font-size: 16px;
+  letter-spacing: -0.015em;
 }
 
 .volc-chart-sub {
@@ -636,7 +754,45 @@ body {
   gap: 8px;
 }
 
+.volc-trend-point {
+  cursor: pointer;
+}
+
+.volc-trend-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  font-size: 11px;
+}
+
+.volc-trend-readout-val {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.volc-trend-readout-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.volc-trend-readout-close:hover {
+  color: var(--text);
+}
+
 .volc-trend-chip {
+  appearance: none;
+  font-family: var(--font);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -645,6 +801,29 @@ body {
   background: var(--bg);
   border: 1px solid var(--border);
   font-size: 11px;
+  transition: border-color 0.14s ease, background-color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
+}
+
+.volc-trend-chip.interactive {
+  cursor: pointer;
+}
+
+.volc-trend-chip.interactive:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.volc-trend-chip.interactive:active {
+  transform: scale(0.97);
+}
+
+.volc-trend-chip.active {
+  border-color: rgba(255, 255, 255, 0.38);
+  background: var(--surface-hover);
+}
+
+.volc-trend-chip.muted {
+  opacity: 0.45;
 }
 
 .volc-trend-dot {
@@ -731,33 +910,44 @@ body {
 @keyframes volcToastIn {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translate(-50%, -22px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes volcToastTimer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
   }
 }
 
 .volc-toast {
   position: fixed;
-  bottom: 14px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(20, 20, 20, 0.94);
-  backdrop-filter: blur(12px);
+  padding: 8px 14px 10px;
+  border-radius: 10px;
+  background: rgba(18, 18, 18, 0.96);
+  backdrop-filter: blur(14px);
   border: 1px solid var(--border-strong);
   color: var(--text);
   font-size: 12px;
   font-weight: 500;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-  z-index: 50;
-  animation: volcToastIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+  overflow: hidden;
+  cursor: pointer;
+  animation: volcToastIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
 }
 
@@ -778,5 +968,30 @@ body {
 }
 
 .volc-toast.error .volc-toast-dot {
+  background: var(--red);
+}
+
+.volc-toast-timer {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding-left: 4px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.volc-toast-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--green);
+  transform-origin: left center;
+  animation-name: volcToastTimer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.volc-toast.error .volc-toast-bar {
   background: var(--red);
 }

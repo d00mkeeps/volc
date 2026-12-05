@@ -42,6 +42,9 @@ interface ScheduledExercise {
   id: string;
   name: string;
   muscleGroup: string;
+  description?: string;
+  equipment?: string;
+  primaryMuscles?: string[];
   sets: number;
   repRange: string;
   targetWeight: string;
@@ -83,8 +86,19 @@ interface WorkoutDetail {
   exercises: Array<{
     name: string;
     notes?: string;
+    description?: string;
+    equipment?: string;
+    primaryMuscles?: string[];
     sets: Array<{ weight: number | null; reps: number | null; rpe?: number | null }>;
   }>;
+}
+
+interface ExerciseInfoModalData {
+  name: string;
+  description?: string;
+  equipment?: string;
+  primaryMuscles?: string[];
+  notes?: string;
 }
 
 interface StrengthTrendItem {
@@ -118,10 +132,10 @@ const TIMEFRAME_LABELS: Array<{ key: TimeframeKey; label: string }> = [
 ];
 
 function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
-  const size = 210;
+  const size = 240;
   const cx = size / 2;
   const cy = size / 2;
-  const maxR = 72;
+  const maxR = 82;
   const levels = [0.25, 0.5, 0.75, 1];
 
   const maxSets = Math.max(1, ...items.map((i) => i.sets));
@@ -143,7 +157,12 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
     .join(' ');
 
   return (
-    <svg width="100%" viewBox={`0 0 ${size} ${size}`} style={{ maxWidth: 230, margin: '0 auto', display: 'block' }}>
+    <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
+      <svg
+        width="100%"
+        viewBox={`-18 -6 ${size + 36} ${size + 12}`}
+        style={{ width: '100%', height: 'auto', maxHeight: 320, display: 'block' }}
+      >
       {levels.map((lvl) => {
         const ring = Array.from({ length: count }, (_, idx) => {
           const p = pointAt(idx, lvl);
@@ -204,7 +223,8 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
           </g>
         );
       })}
-    </svg>
+      </svg>
+    </div>
   );
 }
 
@@ -299,7 +319,22 @@ function ConsistencyHeatmap({
   );
 }
 
-function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
+function StrengthTrendsChart({
+  trends,
+  onSelectExerciseInfo,
+}: {
+  trends: StrengthTrendItem[];
+  onSelectExerciseInfo?: (name: string) => void;
+}) {
+  const [selectedExercise, setSelectedExercise] = useState<string | null>(null);
+  const [hoveredExercise, setHoveredExercise] = useState<string | null>(null);
+  const [selectedPoint, setSelectedPoint] = useState<{
+    name: string;
+    date: string;
+    e1rm: number;
+    color: string;
+  } | null>(null);
+
   if (!trends.length) {
     return (
       <div className="volc-chart-sub" style={{ padding: '12px 0' }}>
@@ -308,12 +343,23 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
     );
   }
 
-  const allDates = Array.from(new Set(trends.flatMap((t) => t.points.map((p) => p.date)))).sort();
+  const activeExercise =
+    selectedExercise && trends.some((t) => t.name === selectedExercise) ? selectedExercise : null;
+
+  const visibleTrends = activeExercise
+    ? trends
+        .map((t, idx) => ({ t, color: TREND_COLORS[idx % TREND_COLORS.length] }))
+        .filter((item) => item.t.name === activeExercise)
+    : trends.map((t, idx) => ({ t, color: TREND_COLORS[idx % TREND_COLORS.length] }));
+
+  const allDates = Array.from(
+    new Set(visibleTrends.flatMap(({ t }) => t.points.map((p) => p.date)))
+  ).sort();
   const minMs = allDates.length ? Date.parse(allDates[0]) : 0;
   const maxMs = allDates.length > 1 ? Date.parse(allDates[allDates.length - 1]) : minMs + 86_400_000;
   const spanMs = Math.max(86_400_000, maxMs - minMs);
 
-  const allE1rms = trends.flatMap((t) => t.points.map((p) => p.e1rm));
+  const allE1rms = visibleTrends.flatMap(({ t }) => t.points.map((p) => p.e1rm));
   const rawMin = Math.min(...allE1rms);
   const rawMax = Math.max(...allE1rms);
   const spanKg = Math.max(5, rawMax - rawMin);
@@ -332,6 +378,11 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
 
   const xForDate = (date: string) => padL + ((Date.parse(date) - minMs) / spanMs) * plotW;
   const yForKg = (kg: number) => padT + plotH - ((kg - minKg) / rangeKg) * plotH;
+
+  const handleToggleExercise = (name: string) => {
+    setSelectedExercise((prev) => (prev === name ? null : name));
+    setSelectedPoint((prev) => (prev && prev.name !== name ? null : prev));
+  };
 
   return (
     <div className="volc-trends-wrap">
@@ -370,8 +421,9 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
           </>
         )}
 
-        {trends.map((t, idx) => {
-          const color = TREND_COLORS[idx % TREND_COLORS.length];
+        {visibleTrends.map(({ t, color }) => {
+          const isHighlighted = activeExercise === t.name || hoveredExercise === t.name;
+          const isDimmed = hoveredExercise !== null && hoveredExercise !== t.name && !activeExercise;
           const pts = t.points.map((p) => ({
             x: xForDate(p.date),
             y: yForKg(p.e1rm),
@@ -380,28 +432,103 @@ function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
           }));
           const pathD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
           return (
-            <g key={t.name}>
-              <path d={pathD} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              {pts.map((pt) => (
-                <circle key={`${t.name}-${pt.date}`} cx={pt.x} cy={pt.y} r="3" fill={color}>
-                  <title>{`${t.name} · ${pt.date}: ${pt.e1rm} kg e1RM`}</title>
-                </circle>
-              ))}
+            <g key={t.name} style={{ opacity: isDimmed ? 0.25 : 1, transition: 'opacity 0.15s ease' }}>
+              <path
+                d={pathD}
+                fill="none"
+                stroke={color}
+                strokeWidth={isHighlighted ? 2.4 : 2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {pts.map((pt) => {
+                const isPointSelected =
+                  selectedPoint?.name === t.name && selectedPoint?.date === pt.date;
+                const dotRadius = isPointSelected ? 5.5 : isHighlighted ? 4.3 : 3;
+                return (
+                  <g
+                    key={`${t.name}-${pt.date}`}
+                    className="volc-trend-point"
+                    onClick={() =>
+                      setSelectedPoint((prev) =>
+                        prev && prev.name === t.name && prev.date === pt.date
+                          ? null
+                          : { name: t.name, date: pt.date, e1rm: pt.e1rm, color }
+                      )
+                    }
+                  >
+                    <circle cx={pt.x} cy={pt.y} r="10" fill="transparent" />
+                    {isPointSelected && (
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r="8.5"
+                        fill="none"
+                        stroke={color}
+                        strokeOpacity="0.4"
+                        strokeWidth="1.5"
+                      />
+                    )}
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={dotRadius}
+                      fill={color}
+                      style={{ transition: 'r 0.14s ease' }}
+                    >
+                      <title>{`${t.name} · ${pt.date}: ${pt.e1rm} kg e1RM`}</title>
+                    </circle>
+                  </g>
+                );
+              })}
             </g>
           );
         })}
       </svg>
 
+      {selectedPoint && (
+        <div className="volc-trend-readout volc-fade-in">
+          <span className="volc-trend-dot" style={{ background: selectedPoint.color }} aria-hidden="true" />
+          <button
+            type="button"
+            className="volc-exercise-name-btn"
+            onClick={() => onSelectExerciseInfo?.(selectedPoint.name)}
+          >
+            {selectedPoint.name}
+          </button>
+          <span className="volc-trend-val tabular">{selectedPoint.date}</span>
+          <span className="volc-trend-readout-val tabular">{selectedPoint.e1rm} kg e1RM</span>
+          <button
+            type="button"
+            className="volc-trend-readout-close"
+            aria-label="Clear selected data point"
+            onClick={() => setSelectedPoint(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <div className="volc-trends-legend">
         {trends.map((t, idx) => {
           const color = TREND_COLORS[idx % TREND_COLORS.length];
+          const isSelected = activeExercise === t.name;
+          const isMuted = activeExercise !== null && !isSelected;
           return (
-            <div key={t.name} className="volc-trend-chip">
+            <button
+              key={t.name}
+              type="button"
+              className={`volc-trend-chip interactive${isSelected ? ' active' : ''}${isMuted ? ' muted' : ''}`}
+              aria-pressed={isSelected}
+              onClick={() => handleToggleExercise(t.name)}
+              onMouseEnter={() => setHoveredExercise(t.name)}
+              onMouseLeave={() => setHoveredExercise((prev) => (prev === t.name ? null : prev))}
+            >
               <span className="volc-trend-dot" style={{ background: color }} aria-hidden="true" />
               <span className="volc-trend-name">{t.name}</span>
               <span className="volc-trend-val tabular">{t.current_e1rm} kg</span>
               <span className="volc-trend-delta tabular">+{t.delta_pct}%</span>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -424,16 +551,51 @@ function VolcMcpApp() {
   const [selectedWorkoutIdx, setSelectedWorkoutIdx] = useState(0);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ message: string; kind: 'success' | 'error' } | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    kind: 'success' | 'error';
+    durationMs: number;
+  } | null>(null);
+  const [toastRemainingSec, setToastRemainingSec] = useState<number>(3);
+  const [burstKeys, setBurstKeys] = useState<Record<string, number>>({});
+  const [expandedExIds, setExpandedExIds] = useState<Record<string, boolean>>({});
+  const [selectedExerciseInfo, setSelectedExerciseInfo] = useState<ExerciseInfoModalData | null>(null);
 
-  const showToast = useCallback((message: string, kind: 'success' | 'error' = 'success') => {
-    setToast({ message, kind });
+  const toggleExerciseDesc = useCallback((exId: string) => {
+    setExpandedExIds((prev) => ({ ...prev, [exId]: !prev[exId] }));
   }, []);
+
+  const triggerHaptic = useCallback((ms = 14) => {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ms);
+      }
+    } catch {
+      // Ignore if host sandbox blocks vibration
+    }
+  }, []);
+
+  const showToast = useCallback(
+    (message: string, kind: 'success' | 'error' = 'success', durationMs = 3000) => {
+      setToastRemainingSec(Math.ceil(durationMs / 1000));
+      setToast({ id: Date.now(), message, kind, durationMs });
+    },
+    []
+  );
 
   React.useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 3500);
-    return () => window.clearTimeout(id);
+    const started = Date.now();
+    const tickId = window.setInterval(() => {
+      const leftMs = Math.max(0, toast.durationMs - (Date.now() - started));
+      setToastRemainingSec(Math.max(1, Math.ceil(leftMs / 1000)));
+    }, 200);
+    const hideId = window.setTimeout(() => setToast(null), toast.durationMs);
+    return () => {
+      window.clearInterval(tickId);
+      window.clearTimeout(hideId);
+    };
   }, [toast]);
 
   const applyPayload = useCallback((payload: VolcPayload | undefined) => {
@@ -568,6 +730,25 @@ function VolcMcpApp() {
   };
 
   const handleToggleSet = (exerciseId: string, setIndex: number) => {
+    const existing = session?.logs.find(
+      (l) => l.exerciseId === exerciseId && l.setIndex === setIndex
+    );
+    const willComplete = existing ? !existing.completed : true;
+    if (willComplete) {
+      triggerHaptic(14);
+      const key = `${exerciseId}:${setIndex}`;
+      const ts = Date.now();
+      setBurstKeys((prev) => ({ ...prev, [key]: ts }));
+      window.setTimeout(() => {
+        setBurstKeys((prev) => {
+          if (prev[key] !== ts) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      }, 450);
+    }
+
     setSession((prev) => {
       if (!prev) return prev;
       return {
@@ -599,7 +780,6 @@ function VolcMcpApp() {
     }
     setActiveTab('progress');
     const doneCount = completedSetsPayload.filter((s) => s.completed).length;
-    showToast(`Workout uploaded (${doneCount} sets)`, 'success');
     try {
       await callToolAndSync(
         'complete_workout',
@@ -607,6 +787,7 @@ function VolcMcpApp() {
         `User finished Volc workout "${session?.title ?? upcoming?.title ?? 'Workout'}" (${doneCount}/${completedSetsPayload.length} sets completed). Ask how it went and offer to log any notes or weight fluctuations.`,
         { preserveTab: 'progress', preserveTimeframe: timeframe }
       );
+      showToast(`Workout uploaded (${doneCount} sets)`, 'success');
     } catch (err) {
       setSession(prevSession);
       setActiveTab(prevTab);
@@ -654,14 +835,52 @@ function VolcMcpApp() {
     [selectedDate, workoutsByDate]
   );
 
+  const exerciseInfoByName = useMemo(() => {
+    const map = new Map<string, ExerciseInfoModalData>();
+    if (upcoming) {
+      for (const ex of upcoming.exercises) {
+        map.set(ex.name.trim().toLowerCase(), {
+          name: ex.name,
+          description: ex.description,
+          equipment: ex.equipment,
+          primaryMuscles: ex.primaryMuscles,
+        });
+      }
+    }
+    for (const wk of recentWorkouts) {
+      for (const ex of wk.exercises) {
+        const key = ex.name.trim().toLowerCase();
+        const prev = map.get(key);
+        map.set(key, {
+          name: ex.name,
+          description: ex.description || prev?.description,
+          equipment: ex.equipment || prev?.equipment,
+          primaryMuscles: ex.primaryMuscles || prev?.primaryMuscles,
+        });
+      }
+    }
+    return map;
+  }, [upcoming, recentWorkouts]);
+
+  const openExerciseInfoByName = useCallback(
+    (name: string) => {
+      const found = exerciseInfoByName.get(name.trim().toLowerCase());
+      setSelectedExerciseInfo(found ?? { name });
+    },
+    [exerciseInfoByName]
+  );
+
   React.useEffect(() => {
-    if (!selectedDate) return;
+    if (!selectedDate && !selectedExerciseInfo) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedDate(null);
+      if (e.key === 'Escape') {
+        if (selectedExerciseInfo) setSelectedExerciseInfo(null);
+        else setSelectedDate(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedDate]);
+  }, [selectedDate, selectedExerciseInfo]);
 
   const handleOpenDate = (date: string) => {
     setSelectedWorkoutIdx(0);
@@ -818,20 +1037,46 @@ function VolcMcpApp() {
               return (
                 <div key={ex.id} className="volc-exercise-row">
                   <div>
-                    <div className="volc-exercise-name">{ex.name}</div>
+                    <button
+                      type="button"
+                      className="volc-exercise-name-btn"
+                      onClick={() =>
+                        setSelectedExerciseInfo({
+                          name: ex.name,
+                          description: ex.description,
+                          equipment: ex.equipment,
+                          primaryMuscles: ex.primaryMuscles,
+                        })
+                      }
+                    >
+                      {ex.name}
+                    </button>
+                    {ex.description && (
+                      <button
+                        type="button"
+                        className={`volc-exercise-desc-btn${expandedExIds[ex.id] ? ' expanded' : ''}`}
+                        aria-expanded={Boolean(expandedExIds[ex.id])}
+                        onClick={() => toggleExerciseDesc(ex.id)}
+                      >
+                        <span className="volc-exercise-desc-text">{ex.description}</span>
+                      </button>
+                    )}
                     <div className={`volc-set-chips-wrap${isSessionActive && exLogs.length > 0 ? ' open' : ''}`}>
                       <div className="volc-set-chips-inner">
                         <div className="volc-set-chips">
-                          {exLogs.map((log) => (
-                            <button
-                              key={log.setIndex}
-                              type="button"
-                              className={`volc-set-chip tabular${log.completed ? ' done' : ''}`}
-                              onClick={() => handleToggleSet(ex.id, log.setIndex)}
-                            >
-                              {log.setIndex}
-                            </button>
-                          ))}
+                          {exLogs.map((log) => {
+                            const isBursting = Boolean(burstKeys[`${ex.id}:${log.setIndex}`]);
+                            return (
+                              <button
+                                key={log.setIndex}
+                                type="button"
+                                className={`volc-set-chip tabular${log.completed ? ' done' : ''}${isBursting ? ' burst' : ''}`}
+                                onClick={() => handleToggleSet(ex.id, log.setIndex)}
+                              >
+                                {log.setIndex}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -916,10 +1161,10 @@ function VolcMcpApp() {
 
           <div className="volc-card">
             <div>
-              <div className="volc-chart-title">Strength Trends</div>
+              <div className="volc-chart-title volc-chart-title-lg">Strength Trends</div>
               <div className="volc-chart-sub">Estimated 1RM</div>
             </div>
-            <StrengthTrendsChart trends={strengthTrends} />
+            <StrengthTrendsChart trends={strengthTrends} onSelectExerciseInfo={openExerciseInfoByName} />
           </div>
         </div>
       )}
@@ -975,7 +1220,21 @@ function VolcMcpApp() {
                 <div className="volc-exercise-list">
                   {selectedDayWorkouts[selectedWorkoutIdx].exercises.map((ex, i) => (
                     <div key={`${ex.name}-${i}`} className="volc-modal-ex-row">
-                      <div className="volc-exercise-name">{ex.name}</div>
+                      <button
+                        type="button"
+                        className="volc-exercise-name-btn"
+                        onClick={() =>
+                          setSelectedExerciseInfo({
+                            name: ex.name,
+                            description: ex.description,
+                            equipment: ex.equipment,
+                            primaryMuscles: ex.primaryMuscles,
+                            notes: ex.notes,
+                          })
+                        }
+                      >
+                        {ex.name}
+                      </button>
                       <div className="volc-modal-sets tabular">
                         {ex.sets
                           .map((s) => {
@@ -998,14 +1257,76 @@ function VolcMcpApp() {
         </div>
       )}
 
+      {selectedExerciseInfo && (
+        <div
+          className="volc-modal-backdrop volc-modal-backdrop-top"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Exercise details"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedExerciseInfo(null);
+          }}
+        >
+          <div className="volc-modal-card volc-fade-in">
+            <div className="volc-modal-header">
+              <div>
+                <div className="volc-eyebrow">Exercise Info</div>
+                <div className="volc-heading">{selectedExerciseInfo.name}</div>
+              </div>
+              <button
+                type="button"
+                className="volc-btn-secondary"
+                aria-label="Close exercise details"
+                onClick={() => setSelectedExerciseInfo(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {(selectedExerciseInfo.equipment || selectedExerciseInfo.primaryMuscles?.length) && (
+              <div className="volc-meta-row" style={{ marginTop: 0 }}>
+                {selectedExerciseInfo.equipment && (
+                  <span className="volc-pill" style={{ textTransform: 'capitalize' }}>
+                    {selectedExerciseInfo.equipment}
+                  </span>
+                )}
+                {selectedExerciseInfo.primaryMuscles?.map((m) => (
+                  <span key={m} className="volc-pill accent" style={{ textTransform: 'capitalize' }}>
+                    {m}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="volc-exercise-info-body">
+              {selectedExerciseInfo.description || 'No description available for this exercise yet.'}
+            </div>
+
+            {selectedExerciseInfo.notes && (
+              <div className="volc-chart-sub">Session note: {selectedExerciseInfo.notes}</div>
+            )}
+          </div>
+        </div>
+      )}
+
       {toast && (
         <div
+          key={toast.id}
           className={`volc-toast ${toast.kind}`}
           role="status"
           aria-live="polite"
+          onClick={() => setToast(null)}
         >
           <span className="volc-toast-dot" aria-hidden="true" />
-          <span>{toast.message}</span>
+          <span className="volc-toast-msg">{toast.message}</span>
+          <span className="volc-toast-timer tabular" aria-label={`Dismisses in ${toastRemainingSec} seconds`}>
+            {toastRemainingSec}s
+          </span>
+          <span
+            className="volc-toast-bar"
+            style={{ animationDuration: `${toast.durationMs}ms` }}
+            aria-hidden="true"
+          />
         </div>
       )}
     </div>

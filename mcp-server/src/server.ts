@@ -61,6 +61,9 @@ export interface ScheduledExercise {
   id: string;
   name: string;
   muscleGroup: string;
+  description?: string;
+  equipment?: string;
+  primaryMuscles?: string[];
   sets: number;
   repRange: string;
   targetWeight: string;
@@ -156,6 +159,9 @@ export interface WorkoutDetail {
   exercises: Array<{
     name: string;
     notes?: string;
+    description?: string;
+    equipment?: string;
+    primaryMuscles?: string[];
     sets: Array<{ weight: number | null; reps: number | null; rpe?: number | null }>;
   }>;
 }
@@ -199,7 +205,113 @@ let cachedUpcomingWorkout: UpcomingWorkout | null = null;
 let activeBackendWorkout: BackendWorkout | null = null;
 let activeSession: ActiveWorkoutSession | null = null;
 
-function mapBackendWorkoutToUpcoming(w: BackendWorkout): UpcomingWorkout {
+interface BackendExerciseDefinition {
+  id: string;
+  standard_name?: string;
+  aliases?: string[];
+  description?: string | null;
+  primary_muscles?: string[] | null;
+  equipment?: string | null;
+}
+
+interface ExerciseDefMeta {
+  description?: string;
+  equipment?: string;
+  primaryMuscles?: string[];
+}
+
+interface ExerciseDefLookup {
+  byId: Map<string, ExerciseDefMeta>;
+  byName: Map<string, ExerciseDefMeta>;
+  fetchedAt: number;
+}
+
+const EXERCISE_DEF_TTL_MS = 10 * 60_000;
+let cachedExerciseDefs: ExerciseDefLookup | null = null;
+
+function normalizeExName(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function formatFullDescription(raw?: string | null, muscles?: string[] | null): string | undefined {
+  const cleaned = raw ? raw.replace(/\s+/g, ' ').trim() : '';
+  const muscleList = (muscles ?? [])
+    .map((m) => m.replace(/_/g, ' ').trim())
+    .filter(Boolean);
+  if (!cleaned && muscleList.length === 0) return undefined;
+  if (!cleaned) return `Targets ${muscleList.join(', ')}.`;
+  if (muscleList.length > 0 && !cleaned.toLowerCase().includes('target')) {
+    return `${cleaned} Targets: ${muscleList.join(', ')}.`;
+  }
+  return cleaned;
+}
+
+async function ensureExerciseDefinitions(token: string): Promise<ExerciseDefLookup | null> {
+  if (cachedExerciseDefs && Date.now() - cachedExerciseDefs.fetchedAt < EXERCISE_DEF_TTL_MS) {
+    return cachedExerciseDefs;
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(`${VOLC_BACKEND_URL}/db/exercise-definitions`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return cachedExerciseDefs;
+    const defs = (await res.json()) as BackendExerciseDefinition[];
+    if (!Array.isArray(defs)) return cachedExerciseDefs;
+
+    const byId = new Map<string, ExerciseDefMeta>();
+    const byName = new Map<string, ExerciseDefMeta>();
+    for (const d of defs) {
+      const muscles = (d.primary_muscles ?? [])
+        .map((m) => m.replace(/_/g, ' ').trim())
+        .filter(Boolean);
+      const description = formatFullDescription(d.description, d.primary_muscles);
+      const equipment = d.equipment ? d.equipment.replace(/_/g, ' ').trim() : undefined;
+      if (!description && !equipment && muscles.length === 0) continue;
+      const meta: ExerciseDefMeta = {
+        description,
+        equipment,
+        primaryMuscles: muscles.length ? muscles : undefined,
+      };
+      if (d.id) byId.set(d.id, meta);
+      if (d.standard_name) byName.set(normalizeExName(d.standard_name), meta);
+      if (Array.isArray(d.aliases)) {
+        for (const alias of d.aliases) {
+          if (alias) byName.set(normalizeExName(alias), meta);
+        }
+      }
+    }
+    cachedExerciseDefs = { byId, byName, fetchedAt: Date.now() };
+    return cachedExerciseDefs;
+  } catch {
+    clearTimeout(timeout);
+    return cachedExerciseDefs;
+  }
+}
+
+function resolveExerciseMeta(
+  ex: BackendWorkoutExercise,
+  defs: ExerciseDefLookup | null
+): ExerciseDefMeta {
+  if (defs) {
+    if (ex.definition_id && defs.byId.has(ex.definition_id)) {
+      return defs.byId.get(ex.definition_id)!;
+    }
+    const norm = normalizeExName(ex.name);
+    if (norm && defs.byName.has(norm)) {
+      return defs.byName.get(norm)!;
+    }
+  }
+  return { description: formatFullDescription(ex.notes) };
+}
+
+function mapBackendWorkoutToUpcoming(
+  w: BackendWorkout,
+  defs: ExerciseDefLookup | null = cachedExerciseDefs
+): UpcomingWorkout {
   const exercises: ScheduledExercise[] = (w.workout_exercises ?? [])
     .slice()
     .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
@@ -212,10 +324,14 @@ function mapBackendWorkoutToUpcoming(w: BackendWorkout): UpcomingWorkout {
       const weights = setsArr.map((s) => s.weight).filter((wt): wt is number => typeof wt === 'number' && wt > 0);
       const targetWeight = weights.length ? `${weights[0]} kg` : 'BW';
 
+      const meta = resolveExerciseMeta(ex, defs);
       return {
         id: ex.id || `ex_${idx}`,
         name: ex.name,
         muscleGroup: ex.notes || 'Strength',
+        description: meta.description,
+        equipment: meta.equipment,
+        primaryMuscles: meta.primaryMuscles,
         sets: Math.max(1, setsArr.length),
         repRange,
         targetWeight,
@@ -239,10 +355,13 @@ async function fetchUserWorkouts(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 4000);
   try {
-    const res = await fetch(`${VOLC_BACKEND_URL}/db/workouts/user`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      signal: controller.signal,
-    });
+    const [res, defs] = await Promise.all([
+      fetch(`${VOLC_BACKEND_URL}/db/workouts/user`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        signal: controller.signal,
+      }),
+      ensureExerciseDefinitions(token),
+    ]);
     clearTimeout(timeout);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
@@ -260,7 +379,7 @@ async function fetchUserWorkouts(
     );
     const template = workouts.find((w) => w.is_template && (w.workout_exercises ?? []).length > 0);
     const rawUpcoming = incomplete || template || workouts[0] || null;
-    const upcoming = rawUpcoming ? mapBackendWorkoutToUpcoming(rawUpcoming) : null;
+    const upcoming = rawUpcoming ? mapBackendWorkoutToUpcoming(rawUpcoming, defs) : null;
     cachedUpcomingWorkout = upcoming;
     return { workouts, upcoming, rawUpcoming };
   } catch {
@@ -365,7 +484,10 @@ async function fetchUserDisplayName(overrideToken?: string): Promise<string | nu
   }
 }
 
-function buildRecentWorkoutDetails(workouts: BackendWorkout[]): WorkoutDetail[] {
+function buildRecentWorkoutDetails(
+  workouts: BackendWorkout[],
+  defs: ExerciseDefLookup | null = cachedExerciseDefs
+): WorkoutDetail[] {
   const cutoffMs = Date.now() - 75 * 24 * 60 * 60 * 1000;
   return workouts
     .filter((w) => !w.is_template && w.created_at && Date.parse(w.created_at) >= cutoffMs)
@@ -379,18 +501,24 @@ function buildRecentWorkoutDetails(workouts: BackendWorkout[]): WorkoutDetail[] 
       exercises: (w.workout_exercises ?? [])
         .slice()
         .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
-        .map((ex) => ({
-          name: ex.name,
-          notes: ex.notes || undefined,
-          sets: (ex.workout_exercise_sets ?? [])
-            .slice()
-            .sort((a, b) => (a.set_number ?? 0) - (b.set_number ?? 0))
-            .map((s) => ({
-              weight: s.weight ?? null,
-              reps: s.reps ?? null,
-              rpe: s.rpe ?? null,
-            })),
-        })),
+        .map((ex) => {
+          const meta = resolveExerciseMeta(ex, defs);
+          return {
+            name: ex.name,
+            notes: ex.notes || undefined,
+            description: meta.description,
+            equipment: meta.equipment,
+            primaryMuscles: meta.primaryMuscles,
+            sets: (ex.workout_exercise_sets ?? [])
+              .slice()
+              .sort((a, b) => (a.set_number ?? 0) - (b.set_number ?? 0))
+              .map((s) => ({
+                weight: s.weight ?? null,
+                reps: s.reps ?? null,
+                rpe: s.rpe ?? null,
+              })),
+          };
+        }),
     }));
 }
 
@@ -655,7 +783,10 @@ server.registerTool(
     title: 'Get Volc Progress',
     description: 'Fetches Volc dashboard progress metrics, muscle balance, and consistency calendar data (headless, does not open UI).',
     inputSchema: z.object({
-      timeframe: z.enum(['1week', '2weeks', '1month', '2months']).optional(),
+      timeframe: z
+        .enum(['1week', '2weeks', '1month', '2months'])
+        .optional()
+        .describe('Timeframe for progress metrics and consistency data (defaults to 1month)'),
     }),
     annotations: {
       readOnlyHint: true,
@@ -748,7 +879,10 @@ server.registerTool(
     title: 'Start Workout',
     description: 'Starts the next scheduled Volc workout in the backend and initializes set tracking (headless, does not open UI).',
     inputSchema: z.object({
-      workout_id: z.string().optional(),
+      workout_id: z
+        .string()
+        .optional()
+        .describe('Optional workout UUID to start; defaults to the next scheduled or template workout'),
     }),
     annotations: {
       readOnlyHint: false,
@@ -856,8 +990,8 @@ server.registerTool(
     title: 'Toggle Set Complete',
     description: 'Marks a set in the active Volc workout session as completed or incomplete and saves to the backend (headless).',
     inputSchema: z.object({
-      exercise_id: z.string(),
-      set_index: z.number().int().positive(),
+      exercise_id: z.string().describe('Exercise ID or name from the active workout session'),
+      set_index: z.number().int().positive().describe('1-based set number to toggle'),
     }),
     annotations: {
       readOnlyHint: false,
@@ -911,13 +1045,14 @@ server.registerTool(
       completed_sets: z
         .array(
           z.object({
-            exercise_id: z.string(),
-            set_index: z.number().int().positive(),
-            completed: z.boolean(),
+            exercise_id: z.string().describe('Exercise ID or name from the active workout session'),
+            set_index: z.number().int().positive().describe('1-based set number'),
+            completed: z.boolean().describe('Whether the set was completed'),
           })
         )
-        .optional(),
-      notes: z.string().optional(),
+        .optional()
+        .describe('Optional list of final set completion states; if omitted, marks all sets complete when none are checked yet'),
+      notes: z.string().optional().describe('Optional session notes to save on completion'),
     }),
     annotations: {
       readOnlyHint: false,
@@ -978,8 +1113,11 @@ server.registerTool(
     title: 'Update Workout Notes',
     description: 'Saves notes or weight/rep fluctuations from the user back to the latest or active Volc workout (headless, does not open UI).',
     inputSchema: z.object({
-      notes: z.string().min(1),
-      workout_id: z.string().optional(),
+      notes: z.string().min(1).describe('Notes or weight/rep adjustments to append to the workout'),
+      workout_id: z
+        .string()
+        .optional()
+        .describe('Optional workout UUID; defaults to the active or upcoming workout'),
     }),
     annotations: {
       readOnlyHint: false,
@@ -1052,9 +1190,9 @@ server.registerTool(
   {
     title: 'Log Workout',
     description:
-      'Formats and uploads a completed (or planned) workout with date, exercises, sets, reps, weights, RPE, duration, distance, and notes directly to Volc (headless, does not open UI). Call refresh_volc after finishing a batch if the user should see the updated app.',
+      'Formats and uploads a completed (or planned) workout with date, exercises, sets, reps, weights, RPE, duration, distance, and notes directly to Volc (headless, does not open UI). Always include every movement in `exercises` — including cardio (runs, rides, rows, swims, walks, hikes) with `distance` (km) and/or `duration` (seconds) on the set, never as an empty note-only workout. Use natural exercise names; Volc automatically routes them to canonical exercise definition IDs for analytics. Call refresh_volc after finishing a batch if the user should see the updated app.',
     inputSchema: z.object({
-      name: z.string().describe('Workout title, e.g. "Push & Arms"'),
+      name: z.string().describe('Workout title, e.g. "Push & Arms" or "Evening 9k Run"'),
       date: z
         .string()
         .optional()
@@ -1062,25 +1200,27 @@ server.registerTool(
       notes: z.string().optional().describe('Overall workout notes'),
       unit: z.enum(['kg', 'lbs']).optional().describe('Default weight unit for sets if not specified per set (defaults to kg).'),
       is_completed: z.boolean().optional().describe('Defaults to true'),
-      exercises: z.array(
-        z.object({
-          name: z.string(),
-          definition_id: z.string().optional().describe('Optional canonical exercise definition UUID'),
-          notes: z.string().optional(),
-          unit: z.enum(['kg', 'lbs']).optional(),
-          sets: z.array(
-            z.object({
-              weight: z.number().nullable().optional().describe('Weight value (null for bodyweight)'),
-              unit: z.enum(['kg', 'lbs']).optional(),
-              reps: z.number().int().nonnegative().nullable().optional(),
-              rpe: z.number().min(1).max(10).nullable().optional(),
-              duration: z.union([z.string(), z.number()]).nullable().optional().describe('Duration in seconds (or string)'),
-              distance: z.number().nullable().optional().describe('Distance (e.g. km)'),
-              is_completed: z.boolean().optional(),
-            })
-          ),
-        })
-      ),
+      exercises: z
+        .array(
+          z.object({
+            name: z.string().describe('Natural or canonical exercise name (e.g. "Bench Press", "Running (Outdoor)", "RDL")'),
+            definition_id: z.string().optional().describe('Optional canonical exercise definition UUID (auto-resolved by Volc if omitted)'),
+            notes: z.string().optional().describe('Optional exercise-specific notes'),
+            unit: z.enum(['kg', 'lbs']).optional().describe('Weight unit override for this exercise'),
+            sets: z.array(
+              z.object({
+                weight: z.number().nullable().optional().describe('Weight value (null for bodyweight/cardio)'),
+                unit: z.enum(['kg', 'lbs']).optional().describe('Weight unit override for this set'),
+                reps: z.number().int().nonnegative().nullable().optional().describe('Repetitions completed'),
+                rpe: z.number().min(1).max(10).nullable().optional().describe('Rate of perceived exertion (1-10)'),
+                duration: z.union([z.string(), z.number()]).nullable().optional().describe('Duration in seconds (or string)'),
+                distance: z.number().nullable().optional().describe('Distance in km (for cardio)'),
+                is_completed: z.boolean().optional().describe('Whether the set is completed (defaults to workout is_completed)'),
+              })
+            ).describe('Ordered list of sets for this exercise'),
+          })
+        )
+        .min(1, 'Include at least one exercise (including cardio activities like Running, Cycling, Rowing, etc.).'),
     }),
     annotations: {
       readOnlyHint: false,
@@ -1156,13 +1296,16 @@ server.registerTool(
 
     const saved = await persistWorkoutToBackend(token, payload, 'POST');
     const totalSets = args.exercises.reduce((acc, ex) => acc + ex.sets.length, 0);
+    const routedSummary = (saved.workout_exercises ?? [])
+      .map((ex) => `${ex.name}${ex.definition_id ? ' [canonical]' : ' [unmapped]'}`)
+      .join(', ');
     const { data, source, error } = await fetchDashboard();
 
     return {
       content: [
         {
           type: 'text',
-          text: `Uploaded "${saved.name || args.name}" (${createdIso.slice(0, 10)}, ${args.exercises.length} exercises, ${totalSets} sets) to Volc.`,
+          text: `Uploaded "${saved.name || args.name}" (${createdIso.slice(0, 10)}, ${args.exercises.length} exercises, ${totalSets} sets) to Volc.${routedSummary ? ` Routed: ${routedSummary}.` : ''}`,
         },
       ],
       structuredContent: buildSnapshotPayload('progress', '1week', data, source, error),
