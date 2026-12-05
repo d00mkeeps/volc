@@ -356,7 +356,7 @@ function createVolcMcpServer(getUserToken?: () => string | undefined): McpServer
     },
     {
       instructions:
-        `[volc-mcp:${SERVER_HASH}] When the user pastes raw workout notes or shorthand (e.g. "Bench 60x8, 80x8, 90x6", "Ez bar curl 60x15 (3)"), automatically format it into a clean exercise summary (handling multipliers like (3) as 3 sets, warmups, dates, and notes) and offer to upload it to Volc using log_workout (passing date when known). You can call check_mcp_version with expected_hash="${SERVER_HASH}" to detect if the server was updated mid-chat; if mismatched, tell the user to open a new chat to get the latest MCP tools.`,
+        `[volc-mcp:${SERVER_HASH}] Only open_volc and refresh_volc render the interactive Volc app UI. All other tools (log_workout, update_workout_notes, get_progress, get_upcoming_workout, start_workout, toggle_set_complete, complete_workout) are headless and do not open a new app card. When talking about Volc and ~8 or more messages have passed since the Volc app was last shown (or after finishing a batch of workout uploads), call refresh_volc to display an updated Volc app. When the user pastes raw workout notes or shorthand, format and upload them via log_workout (passing date when known). You can call check_mcp_version with expected_hash="${SERVER_HASH}" to detect if the server was updated mid-chat; if mismatched, tell the user to open a new chat.`,
     }
   );
   const effectiveToken = () => getUserToken?.() || VOLC_API_TOKEN;
@@ -397,6 +397,39 @@ function createVolcMcpServer(getUserToken?: () => string | undefined): McpServer
   }
 );
 
+const renderVolcAppView = async (
+  tab: 'upcoming' | 'progress',
+  timeframe: TimeframeKey,
+  verb: string
+) => {
+  const token = effectiveToken();
+  const { data, source, error } = await fetchDashboard();
+
+  if (!data) {
+    return {
+      content: [{ type: 'text' as const, text: `Volc unavailable: ${error || 'Backend unreachable.'}` }],
+      structuredContent: buildSnapshotPayload(tab, timeframe, null, source, error),
+    };
+  }
+
+  const { upcoming } = token ? await fetchUserWorkouts(token) : { upcoming: null };
+  const payload = buildSnapshotPayload(tab, timeframe, data, source, undefined, upcoming);
+
+  const workoutLine = upcoming
+    ? `Next workout: ${upcoming.title} (${upcoming.exercises.length} exercises, ${upcoming.exercises.reduce((acc, ex) => acc + ex.sets, 0)} sets).`
+    : 'No upcoming workout found.';
+
+  return {
+    content: [
+      {
+        type: 'text' as const,
+        text: `Volc ${verb} on "${tab}" tab. ${workoutLine} Progress (${timeframe}): ${data[timeframe].actualMetrics.workouts} workouts, ${data[timeframe].actualMetrics.sets} sets.`,
+      },
+    ],
+    structuredContent: payload,
+  };
+};
+
 registerAppTool(
   server,
   'open_volc',
@@ -421,46 +454,22 @@ registerAppTool(
       },
     },
   },
-  async (args) => {
-    const tab = args.tab ?? 'upcoming';
-    const timeframe = args.timeframe ?? '1month';
-    const token = effectiveToken();
-    const { data, source, error } = await fetchDashboard();
-
-    if (!data) {
-      return {
-        content: [{ type: 'text', text: `Volc unavailable: ${error || 'Backend unreachable.'}` }],
-        structuredContent: buildSnapshotPayload(tab, timeframe, null, source, error),
-      };
-    }
-
-    const { upcoming } = token ? await fetchUserWorkouts(token) : { upcoming: null };
-    const payload = buildSnapshotPayload(tab, timeframe, data, source, undefined, upcoming);
-
-    const workoutLine = upcoming
-      ? `Next workout: ${upcoming.title} (${upcoming.exercises.length} exercises, ${upcoming.exercises.reduce((acc, ex) => acc + ex.sets, 0)} sets).`
-      : 'No upcoming workout found.';
-
-    return {
-      content: [
-        {
-          type: 'text',
-          text: `Volc opened on "${tab}" tab. ${workoutLine} Progress (${timeframe}): ${data[timeframe].actualMetrics.workouts} workouts, ${data[timeframe].actualMetrics.sets} sets.`,
-        },
-      ],
-      structuredContent: payload,
-    };
-  }
+  async (args) => renderVolcAppView(args.tab ?? 'upcoming', args.timeframe ?? '1month', 'opened')
 );
 
 registerAppTool(
   server,
-  'get_progress',
+  'refresh_volc',
   {
-    title: 'Get Volc Progress',
-    description: 'Fetches Volc dashboard progress metrics, muscle balance, and consistency calendar data.',
+    title: 'Refresh Volc',
+    description:
+      'Renders a fresh inline Volc MCP App with the latest workouts and progress. Call this when discussing Volc after ~8+ messages since the app was last shown, or after completing a batch of workout uploads.',
     inputSchema: z.object({
-      timeframe: z.enum(['1week', '2weeks', '1month', '2months']).optional(),
+      tab: z.enum(['upcoming', 'progress']).optional().describe('Initial tab to display (defaults to progress)'),
+      timeframe: z
+        .enum(['1week', '2weeks', '1month', '2months'])
+        .optional()
+        .describe('Initial timeframe for Progress tab (defaults to 1month)'),
     }),
     annotations: {
       readOnlyHint: true,
@@ -470,6 +479,22 @@ registerAppTool(
       ui: {
         resourceUri: VOLC_URI,
       },
+    },
+  },
+  async (args) => renderVolcAppView(args.tab ?? 'progress', args.timeframe ?? '1month', 'refreshed')
+);
+
+server.registerTool(
+  'get_progress',
+  {
+    title: 'Get Volc Progress',
+    description: 'Fetches Volc dashboard progress metrics, muscle balance, and consistency calendar data (headless, does not open UI).',
+    inputSchema: z.object({
+      timeframe: z.enum(['1week', '2weeks', '1month', '2months']).optional(),
+    }),
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
     },
   },
   async (args) => {
@@ -494,21 +519,15 @@ registerAppTool(
   }
 );
 
-registerAppTool(
-  server,
+server.registerTool(
   'get_upcoming_workout',
   {
     title: 'Get Upcoming Workout',
-    description: 'Returns the next scheduled Volc workout summary with exercise names, sets, and rep ranges.',
+    description: 'Returns the next scheduled Volc workout summary with exercise names, sets, and rep ranges (headless, does not open UI).',
     inputSchema: z.object({}),
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
-    },
-    _meta: {
-      ui: {
-        resourceUri: VOLC_URI,
-      },
     },
   },
   async () => {
@@ -542,23 +561,17 @@ registerAppTool(
   }
 );
 
-registerAppTool(
-  server,
+server.registerTool(
   'start_workout',
   {
     title: 'Start Workout',
-    description: 'Starts the next scheduled Volc workout in the backend and initializes set tracking.',
+    description: 'Starts the next scheduled Volc workout in the backend and initializes set tracking (headless, does not open UI).',
     inputSchema: z.object({
       workout_id: z.string().optional(),
     }),
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
-    },
-    _meta: {
-      ui: {
-        resourceUri: VOLC_URI,
-      },
     },
   },
   async (args) => {
@@ -652,12 +665,11 @@ registerAppTool(
   }
 );
 
-registerAppTool(
-  server,
+server.registerTool(
   'toggle_set_complete',
   {
     title: 'Toggle Set Complete',
-    description: 'Marks a set in the active Volc workout session as completed or incomplete and saves to the backend.',
+    description: 'Marks a set in the active Volc workout session as completed or incomplete and saves to the backend (headless).',
     inputSchema: z.object({
       exercise_id: z.string(),
       set_index: z.number().int().positive(),
@@ -665,11 +677,6 @@ registerAppTool(
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
-    },
-    _meta: {
-      ui: {
-        resourceUri: VOLC_URI,
-      },
     },
   },
   async (args) => {
@@ -710,12 +717,11 @@ registerAppTool(
   }
 );
 
-registerAppTool(
-  server,
+server.registerTool(
   'complete_workout',
   {
     title: 'Complete Workout',
-    description: 'Finishes the active workout session, persists all completed sets and optional notes to the Volc backend, and refreshes Progress.',
+    description: 'Finishes the active workout session, persists all completed sets and optional notes to the Volc backend, and refreshes Progress (headless).',
     inputSchema: z.object({
       completed_sets: z
         .array(
@@ -731,11 +737,6 @@ registerAppTool(
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
-    },
-    _meta: {
-      ui: {
-        resourceUri: VOLC_URI,
-      },
     },
   },
   async (args) => {
@@ -786,12 +787,11 @@ registerAppTool(
   }
 );
 
-registerAppTool(
-  server,
+server.registerTool(
   'update_workout_notes',
   {
     title: 'Update Workout Notes',
-    description: 'Saves notes or weight/rep fluctuations from the user back to the latest or active Volc workout.',
+    description: 'Saves notes or weight/rep fluctuations from the user back to the latest or active Volc workout (headless, does not open UI).',
     inputSchema: z.object({
       notes: z.string().min(1),
       workout_id: z.string().optional(),
@@ -799,11 +799,6 @@ registerAppTool(
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
-    },
-    _meta: {
-      ui: {
-        resourceUri: VOLC_URI,
-      },
     },
   },
   async (args) => {
@@ -867,13 +862,12 @@ server.registerTool(
   }
 );
 
-registerAppTool(
-  server,
+server.registerTool(
   'log_workout',
   {
     title: 'Log Workout',
     description:
-      'Formats and uploads a completed (or planned) workout with date, exercises, sets, reps, weights, RPE, duration, distance, and notes directly to Volc (matching the app Stage Review upload format). Use this whenever the user shares raw workout shorthand or asks to log/upload workouts.',
+      'Formats and uploads a completed (or planned) workout with date, exercises, sets, reps, weights, RPE, duration, distance, and notes directly to Volc (headless, does not open UI). Call refresh_volc after finishing a batch if the user should see the updated app.',
     inputSchema: z.object({
       name: z.string().describe('Workout title, e.g. "Push & Arms"'),
       date: z
@@ -906,11 +900,6 @@ registerAppTool(
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
-    },
-    _meta: {
-      ui: {
-        resourceUri: VOLC_URI,
-      },
     },
   },
   async (args) => {
