@@ -11,9 +11,18 @@ import { EmailCapture } from "@/components/sections/EmailCapture";
 
 export default function Home() {
   return (
-    <div className="min-h-screen flex flex-col font-sans">
+    <div
+      className="dark min-h-screen flex flex-col bg-black text-white"
+      style={{
+        background: "#000000",
+        color: "#ffffff",
+        fontFamily:
+          '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif',
+        WebkitFontSmoothing: "antialiased",
+      }}
+    >
       <Navigation />
-      
+
       <main className="flex-grow">
         <Hero />
         <ProblemSolution />
@@ -24,7 +33,7 @@ export default function Home() {
         <FinalCTA />
         <EmailCapture />
       </main>
-      
+
       <Footer />
     </div>
   );

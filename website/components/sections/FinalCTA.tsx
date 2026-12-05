@@ -1,35 +1,34 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { PlatformAwareCTA } from "@/components/ui/platform-aware-cta";
 import { FadeIn } from "@/components/ui/fade-in";
+import { usePostHog } from "posthog-js/react";
 
 export function FinalCTA() {
+  const posthog = usePostHog();
+
   return (
-    <section className="py-24 relative overflow-hidden">
-      {/* Decorative background elements */}
-      <div className="absolute inset-0 bg-gradient-to-b from-background to-primary/2 z-0" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-primary/10 blur-[120px] rounded-full pointer-events-none" />
-      
-      <div className="container relative z-10 mx-auto px-4 md:px-6 text-center">
+    <section className="py-20 md:py-24 bg-black border-t border-[#202020]">
+      <div className="container mx-auto px-4 md:px-6 max-w-3xl">
         <FadeIn>
-          <h2 className="text-3xl md:text-5xl font-bold text-foreground mb-6">
-            Ready to reach your fitness goals?
-          </h2>
-          <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-            Be among the first to try Volc – start your Free trial.
-          </p>
-          
-          <div className="flex justify-center">
-            <PlatformAwareCTA 
-              onAppStoreClick={() => {
-                // Optional: Add tracking here if desired
-              }}
-            />
+          <div className="bg-[#0c0c0c] border border-[#202020] rounded-[10px] p-8 md:p-12 text-center">
+            <h2 className="text-3xl md:text-4xl font-semibold tracking-[-0.02em] text-white mb-3">
+              Ready to reach your fitness goals?
+            </h2>
+            <p className="text-[15px] md:text-base text-[#888888] mb-8 max-w-xl mx-auto leading-relaxed">
+              Be among the first to try Volc &ndash; start your Free trial.
+            </p>
+
+            <div className="flex justify-center">
+              <PlatformAwareCTA
+                onAppStoreClick={() => {
+                  posthog.capture("cta_click", { location: "final_cta" });
+                }}
+              />
+            </div>
           </div>
         </FadeIn>
       </div>
     </section>
   );
 }
-
