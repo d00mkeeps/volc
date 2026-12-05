@@ -309,20 +309,26 @@ function buildSnapshotPayload(
 }
 
 function createVolcMcpServer(getUserToken?: () => string | undefined): McpServer {
-  const server = new McpServer({
-    name: 'volc',
-    version: '1.0.0',
-    icons: [
-      {
-        src: 'https://volc.uk/icon.png',
-        mimeType: 'image/png',
-      },
-      {
-        src: 'https://volc.uk/icon.svg',
-        mimeType: 'image/svg+xml',
-      },
-    ],
-  });
+  const server = new McpServer(
+    {
+      name: 'volc',
+      version: '1.0.0',
+      icons: [
+        {
+          src: 'https://volc.uk/icon.png',
+          mimeType: 'image/png',
+        },
+        {
+          src: 'https://volc.uk/icon.svg',
+          mimeType: 'image/svg+xml',
+        },
+      ],
+    },
+    {
+      instructions:
+        'When the user pastes raw workout notes or shorthand (e.g. "Bench 60x8, 80x8, 90x6", "Ez bar curl 60x15 (3)"), automatically format it into a clean exercise summary (handling multipliers like (3) as 3 sets, warmups, and notes) and offer to upload it to Volc using the log_workout tool.',
+    }
+  );
   const effectiveToken = () => getUserToken?.() || VOLC_API_TOKEN;
   const fetchDashboard = () => fetchLiveDashboard(effectiveToken());
 
@@ -662,7 +668,6 @@ registerAppTool(
     activeBackendWorkout = await persistWorkoutToBackend(token, activeBackendWorkout, 'PUT');
 
     const completedCount = activeSession.logs.filter((l) => l.completed).length;
-    const { data, source, error } = await fetchDashboard();
     return {
       content: [
         {
@@ -670,7 +675,7 @@ registerAppTool(
           text: `Saved set ${args.set_index} for ${args.exercise_id} (${completedCount}/${activeSession.logs.length} sets complete).`,
         },
       ],
-      structuredContent: buildSnapshotPayload('upcoming', '1month', data, source, error),
+      structuredContent: buildSnapshotPayload('upcoming', '1month', null, 'backend'),
     };
   }
 );
@@ -680,8 +685,19 @@ registerAppTool(
   'complete_workout',
   {
     title: 'Complete Workout',
-    description: 'Finishes the active workout session, persists all completed sets to the Volc backend, and refreshes Progress.',
-    inputSchema: z.object({}),
+    description: 'Finishes the active workout session, persists all completed sets and optional notes to the Volc backend, and refreshes Progress.',
+    inputSchema: z.object({
+      completed_sets: z
+        .array(
+          z.object({
+            exercise_id: z.string(),
+            set_index: z.number().int().positive(),
+            completed: z.boolean(),
+          })
+        )
+        .optional(),
+      notes: z.string().optional(),
+    }),
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -692,17 +708,27 @@ registerAppTool(
       },
     },
   },
-  async () => {
+  async (args) => {
     const token = effectiveToken();
     if (!activeSession || !activeBackendWorkout || !token) {
       throw new Error('No active workout session to complete.');
     }
 
-    // If user clicked Finish without toggling individual sets, mark all sets complete
-    const anyCompleted = activeSession.logs.some((l) => l.completed);
-    if (!anyCompleted) {
+    if (Array.isArray(args.completed_sets) && args.completed_sets.length > 0) {
+      for (const item of args.completed_sets) {
+        const log = activeSession.logs.find(
+          (l) => l.exerciseId === item.exercise_id && l.setIndex === item.set_index
+        );
+        if (log) log.completed = item.completed;
+      }
+    } else if (!activeSession.logs.some((l) => l.completed)) {
       for (const l of activeSession.logs) l.completed = true;
     }
+
+    if (typeof args.notes === 'string' && args.notes.trim()) {
+      activeBackendWorkout.notes = args.notes.trim();
+    }
+
     for (const ex of activeBackendWorkout.workout_exercises ?? []) {
       for (const s of ex.workout_exercise_sets ?? []) {
         const log = activeSession.logs.find(
@@ -722,7 +748,132 @@ registerAppTool(
       content: [
         {
           type: 'text',
-          text: `Completed "${activeSession.title}" (${completedSets} sets saved to Volc backend).`,
+          text: `Completed "${activeSession.title}" (${completedSets} sets saved to Volc). Ask the user how the workout went and log any notes or weight fluctuations with update_workout_notes.`,
+        },
+      ],
+      structuredContent: buildSnapshotPayload('progress', '1week', data, source, error),
+    };
+  }
+);
+
+registerAppTool(
+  server,
+  'update_workout_notes',
+  {
+    title: 'Update Workout Notes',
+    description: 'Saves notes or weight/rep fluctuations from the user back to the latest or active Volc workout.',
+    inputSchema: z.object({
+      notes: z.string().min(1),
+      workout_id: z.string().optional(),
+    }),
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: VOLC_URI,
+      },
+    },
+  },
+  async (args) => {
+    const token = effectiveToken();
+    if (!token) {
+      throw new Error('Not authenticated — sign in with Apple first.');
+    }
+    const target =
+      (activeBackendWorkout && (!args.workout_id || activeBackendWorkout.id === args.workout_id)
+        ? activeBackendWorkout
+        : null) || (await fetchUserWorkouts(token)).rawUpcoming;
+
+    if (!target) {
+      throw new Error('No workout found to update.');
+    }
+    target.notes = target.notes ? `${target.notes}\n${args.notes.trim()}` : args.notes.trim();
+    await persistWorkoutToBackend(token, target, 'PUT');
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Saved notes to "${target.name}" in Volc.`,
+        },
+      ],
+    };
+  }
+);
+
+registerAppTool(
+  server,
+  'log_workout',
+  {
+    title: 'Log Workout',
+    description:
+      'Formats and uploads a completed (or planned) workout with exercises, sets, reps, weights, and notes directly to Volc. Use this whenever the user shares raw workout shorthand or asks to log a workout.',
+    inputSchema: z.object({
+      name: z.string().describe('Workout title, e.g. "Push & Arms"'),
+      notes: z.string().optional().describe('Overall workout notes'),
+      is_completed: z.boolean().optional().describe('Defaults to true'),
+      exercises: z.array(
+        z.object({
+          name: z.string(),
+          notes: z.string().optional(),
+          sets: z.array(
+            z.object({
+              weight: z.number().nullable().optional().describe('Weight in kg (null for bodyweight)'),
+              reps: z.number().int().positive().optional(),
+            })
+          ),
+        })
+      ),
+    }),
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: VOLC_URI,
+      },
+    },
+  },
+  async (args) => {
+    const token = effectiveToken();
+    if (!token) {
+      throw new Error('Not authenticated — sign in with Apple first.');
+    }
+    const completed = args.is_completed ?? true;
+    const now = new Date().toISOString();
+    const payload: BackendWorkout = {
+      id: crypto.randomUUID(),
+      name: args.name,
+      notes: args.notes || '',
+      is_template: false,
+      created_at: now,
+      updated_at: now,
+      workout_exercises: args.exercises.map((ex, exIdx) => ({
+        id: crypto.randomUUID(),
+        name: ex.name,
+        notes: ex.notes,
+        order_index: exIdx,
+        workout_exercise_sets: ex.sets.map((s, sIdx) => ({
+          id: crypto.randomUUID(),
+          set_number: sIdx + 1,
+          weight: s.weight ?? null,
+          reps: s.reps ?? null,
+          is_completed: completed,
+        })),
+      })),
+    };
+
+    const saved = await persistWorkoutToBackend(token, payload, 'POST');
+    const totalSets = args.exercises.reduce((acc, ex) => acc + ex.sets.length, 0);
+    const { data, source, error } = await fetchDashboard();
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Uploaded "${saved.name || args.name}" (${args.exercises.length} exercises, ${totalSets} sets) to Volc.`,
         },
       ],
       structuredContent: buildSnapshotPayload('progress', '1week', data, source, error),

@@ -303,18 +303,31 @@ function VolcMcpApp() {
     );
   };
 
-  const handleToggleSet = async (exerciseId: string, setIndex: number) => {
-    await callToolAndSync('toggle_set_complete', {
-      exercise_id: exerciseId,
-      set_index: setIndex,
+  const handleToggleSet = (exerciseId: string, setIndex: number) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        logs: prev.logs.map((l) =>
+          l.exerciseId === exerciseId && l.setIndex === setIndex
+            ? { ...l, completed: !l.completed }
+            : l
+        ),
+      };
     });
   };
 
   const handleCompleteWorkout = async () => {
+    const completedSetsPayload =
+      session?.logs.map((l) => ({
+        exercise_id: l.exerciseId,
+        set_index: l.setIndex,
+        completed: l.completed,
+      })) ?? [];
     await callToolAndSync(
       'complete_workout',
-      {},
-      `User completed Volc workout: ${session?.title ?? upcoming?.title ?? 'Workout'}`
+      { completed_sets: completedSetsPayload },
+      `User finished Volc workout "${session?.title ?? upcoming?.title ?? 'Workout'}" (${completedSetsPayload.filter((s) => s.completed).length}/${completedSetsPayload.length} sets completed). Ask how it went and offer to log any notes or weight fluctuations.`
     );
   };
 
@@ -356,22 +369,48 @@ function VolcMcpApp() {
           </svg>
           <span className="volc-title">Volc</span>
         </div>
-        <nav className="volc-tabs" aria-label="Volc views">
-          <button
-            type="button"
-            className={`volc-tab${activeTab === 'upcoming' ? ' active' : ''}`}
-            onClick={() => handleSelectTab('upcoming')}
-          >
-            Upcoming
-          </button>
-          <button
-            type="button"
-            className={`volc-tab${activeTab === 'progress' ? ' active' : ''}`}
-            onClick={() => handleSelectTab('progress')}
-          >
-            Progress
-          </button>
-        </nav>
+
+        <div className="volc-header-status">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: dataSource === 'backend' ? 'var(--green)' : 'var(--red)',
+                display: 'inline-block',
+              }}
+            />
+            <span style={{ color: 'var(--text-muted)' }}>
+              {dataSource === 'backend' ? 'Connected' : 'Disconnected'}
+            </span>
+          </span>
+          {dashboard?.lastUpdated && (
+            <span className="tabular">
+              · Updated {new Date(dashboard.lastUpdated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
+        </div>
+
+        <div className="volc-header-tabs">
+          <nav className="volc-tabs" aria-label="Volc views">
+            <button
+              type="button"
+              className={`volc-tab${activeTab === 'upcoming' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('upcoming')}
+            >
+              Upcoming
+            </button>
+            <button
+              type="button"
+              className={`volc-tab${activeTab === 'progress' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('progress')}
+            >
+              Progress
+            </button>
+          </nav>
+        </div>
       </header>
 
       {error && (
@@ -459,7 +498,6 @@ function VolcMcpApp() {
                 <div key={ex.id} className="volc-exercise-row">
                   <div>
                     <div className="volc-exercise-name">{ex.name}</div>
-                    <div className="volc-exercise-muscle">{ex.muscleGroup}</div>
                     {isSessionActive && exLogs.length > 0 && (
                       <div className="volc-set-chips">
                         {exLogs.map((log) => (
@@ -469,7 +507,7 @@ function VolcMcpApp() {
                             className={`volc-set-chip tabular${log.completed ? ' done' : ''}`}
                             onClick={() => handleToggleSet(ex.id, log.setIndex)}
                           >
-                            {log.completed ? '✓ ' : ''}S{log.setIndex} · {log.reps}×{log.weight}
+                            {log.setIndex}
                           </button>
                         ))}
                       </div>
@@ -567,25 +605,6 @@ function VolcMcpApp() {
           </div>
         </>
       )}
-
-      <footer className="volc-footer-note">
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span
-            aria-hidden="true"
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: dataSource === 'backend' ? 'var(--green)' : 'var(--red)',
-              display: 'inline-block',
-            }}
-          />
-          <span>{dataSource === 'backend' ? 'Connected' : 'Disconnected'}</span>
-        </span>
-        {dashboard?.lastUpdated && (
-          <span className="tabular">Updated {new Date(dashboard.lastUpdated).toLocaleTimeString()}</span>
-        )}
-      </footer>
     </div>
   );
 }
