@@ -22,6 +22,7 @@ export function Footer() {
               <li><Link href="#features" className="text-muted-foreground hover:text-primary transition-colors">Features</Link></li>
               <li><Link href="#how-it-works" className="text-muted-foreground hover:text-primary transition-colors">How it Works</Link></li>
               <li><Link href="#" className="text-muted-foreground hover:text-primary transition-colors">Pricing</Link></li>
+              <li><Link href="/docs" className="text-muted-foreground hover:text-primary transition-colors">Documentation</Link></li>
               <li>
                 <a 
                   href="https://apps.apple.com/gb/app/volc/id6751469055" 
@@ -41,7 +42,7 @@ export function Footer() {
           <div>
             <h3 className="mb-4 text-sm font-semibold text-foreground">Legal</h3>
             <ul className="space-y-2 text-sm text-muted-foreground">
-              <li><Link href="#" className="hover:text-primary transition-colors">Privacy Policy</Link></li>
+              <li><Link href="/privacy" className="hover:text-primary transition-colors">Privacy Policy</Link></li>
               <li><Link href="#" className="hover:text-primary transition-colors">Terms of Service</Link></li>
             </ul>
           </div>
@@ -51,7 +52,7 @@ export function Footer() {
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li><Link href="#" className="hover:text-primary transition-colors">Twitter</Link></li>
               <li><Link href="#" className="hover:text-primary transition-colors">Instagram</Link></li>
-              <li><Link href="#" className="hover:text-primary transition-colors">Contact</Link></li>
+              <li><a href="mailto:miles.i.hillary@gmail.com" className="hover:text-primary transition-colors">Contact</a></li>
             </ul>
           </div>
         </div>
