@@ -109,6 +109,30 @@ function resolveAppHtmlPath(): string {
   return candidates[0];
 }
 
+function computeServerHash(): string {
+  const hash = crypto.createHash('sha256');
+  const candidates = [
+    path.resolve(__dirname, 'server.js'),
+    path.resolve(__dirname, 'oauth.js'),
+    resolveAppHtmlPath(),
+  ];
+  let readAny = false;
+  for (const file of candidates) {
+    try {
+      if (fs.existsSync(file)) {
+        hash.update(fs.readFileSync(file));
+        readAny = true;
+      }
+    } catch {
+      // ignore unreadable file
+    }
+  }
+  return readAny ? hash.digest('hex').slice(0, 12) : 'dev';
+}
+
+const SERVER_HASH = computeServerHash();
+const SERVER_STARTED_AT = new Date().toISOString();
+
 interface BackendWorkoutSet {
   id?: string;
   exercise_id?: string;
@@ -116,7 +140,11 @@ interface BackendWorkoutSet {
   weight?: number | null;
   reps?: number | null;
   rpe?: number | null;
+  duration?: string | null;
+  distance?: number | null;
   is_completed?: boolean;
+  created_at?: string;
+  updated_at?: string;
 }
 
 interface BackendWorkoutExercise {
@@ -126,6 +154,8 @@ interface BackendWorkoutExercise {
   name: string;
   order_index: number;
   notes?: string;
+  created_at?: string;
+  updated_at?: string;
   workout_exercise_sets?: BackendWorkoutSet[];
 }
 
@@ -326,7 +356,7 @@ function createVolcMcpServer(getUserToken?: () => string | undefined): McpServer
     },
     {
       instructions:
-        'When the user pastes raw workout notes or shorthand (e.g. "Bench 60x8, 80x8, 90x6", "Ez bar curl 60x15 (3)"), automatically format it into a clean exercise summary (handling multipliers like (3) as 3 sets, warmups, and notes) and offer to upload it to Volc using the log_workout tool.',
+        `[volc-mcp:${SERVER_HASH}] When the user pastes raw workout notes or shorthand (e.g. "Bench 60x8, 80x8, 90x6", "Ez bar curl 60x15 (3)"), automatically format it into a clean exercise summary (handling multipliers like (3) as 3 sets, warmups, dates, and notes) and offer to upload it to Volc using log_workout (passing date when known). You can call check_mcp_version with expected_hash="${SERVER_HASH}" to detect if the server was updated mid-chat; if mismatched, tell the user to open a new chat to get the latest MCP tools.`,
     }
   );
   const effectiveToken = () => getUserToken?.() || VOLC_API_TOKEN;
@@ -802,25 +832,72 @@ registerAppTool(
   }
 );
 
+server.registerTool(
+  'check_mcp_version',
+  {
+    title: 'Check MCP Server Version',
+    description:
+      'Returns the running Volc MCP server build hash and checks if it matches the hash seen when this chat started. If mismatched, tell the user to open a new chat to load the updated MCP tools.',
+    inputSchema: z.object({
+      expected_hash: z
+        .string()
+        .optional()
+        .describe('Optional build hash remembered from the start of the conversation.'),
+    }),
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+    },
+  },
+  async (args) => {
+    const matches = args.expected_hash ? args.expected_hash.trim() === SERVER_HASH : true;
+    const message = matches
+      ? `Volc MCP server is up to date (hash: ${SERVER_HASH}, started: ${SERVER_STARTED_AT}).`
+      : `Volc MCP server was updated (chat expected "${args.expected_hash}", running server is "${SERVER_HASH}"). Ask the user to open a new chat (or refresh the Volc connector) to pick up the latest MCP tools and UI.`;
+    return {
+      content: [{ type: 'text', text: message }],
+      structuredContent: {
+        server_hash: SERVER_HASH,
+        expected_hash: args.expected_hash ?? null,
+        matches,
+        started_at: SERVER_STARTED_AT,
+        action_required: matches ? null : 'open_new_chat',
+      },
+    };
+  }
+);
+
 registerAppTool(
   server,
   'log_workout',
   {
     title: 'Log Workout',
     description:
-      'Formats and uploads a completed (or planned) workout with exercises, sets, reps, weights, and notes directly to Volc. Use this whenever the user shares raw workout shorthand or asks to log a workout.',
+      'Formats and uploads a completed (or planned) workout with date, exercises, sets, reps, weights, RPE, duration, distance, and notes directly to Volc (matching the app Stage Review upload format). Use this whenever the user shares raw workout shorthand or asks to log/upload workouts.',
     inputSchema: z.object({
       name: z.string().describe('Workout title, e.g. "Push & Arms"'),
+      date: z
+        .string()
+        .optional()
+        .describe('Workout date as YYYY-MM-DD or ISO-8601 timestamp (defaults to now; cannot be in the future).'),
       notes: z.string().optional().describe('Overall workout notes'),
+      unit: z.enum(['kg', 'lbs']).optional().describe('Default weight unit for sets if not specified per set (defaults to kg).'),
       is_completed: z.boolean().optional().describe('Defaults to true'),
       exercises: z.array(
         z.object({
           name: z.string(),
+          definition_id: z.string().optional().describe('Optional canonical exercise definition UUID'),
           notes: z.string().optional(),
+          unit: z.enum(['kg', 'lbs']).optional(),
           sets: z.array(
             z.object({
-              weight: z.number().nullable().optional().describe('Weight in kg (null for bodyweight)'),
-              reps: z.number().int().positive().optional(),
+              weight: z.number().nullable().optional().describe('Weight value (null for bodyweight)'),
+              unit: z.enum(['kg', 'lbs']).optional(),
+              reps: z.number().int().nonnegative().nullable().optional(),
+              rpe: z.number().min(1).max(10).nullable().optional(),
+              duration: z.union([z.string(), z.number()]).nullable().optional().describe('Duration in seconds (or string)'),
+              distance: z.number().nullable().optional().describe('Distance (e.g. km)'),
+              is_completed: z.boolean().optional(),
             })
           ),
         })
@@ -841,28 +918,66 @@ registerAppTool(
     if (!token) {
       throw new Error('Not authenticated — sign in with Apple first.');
     }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    let workoutDate = now;
+    if (args.date && args.date.trim()) {
+      const raw = args.date.trim();
+      const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00.000Z` : raw;
+      const parsed = new Date(normalized);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new Error(`Invalid workout date "${args.date}". Use YYYY-MM-DD or ISO-8601.`);
+      }
+      if (parsed.getTime() > now.getTime() + 5 * 60_000) {
+        throw new Error('You cannot log a workout in the future.');
+      }
+      workoutDate = parsed;
+    }
+    const createdIso = workoutDate.toISOString();
     const completed = args.is_completed ?? true;
-    const now = new Date().toISOString();
+    const workoutId = crypto.randomUUID();
+
+    const toKg = (weight: number | null | undefined, unit: 'kg' | 'lbs'): number | null => {
+      if (weight == null || Number.isNaN(weight)) return null;
+      const kg = unit === 'lbs' ? weight * 0.45359237 : weight;
+      return Math.round(kg * 100) / 100;
+    };
+
     const payload: BackendWorkout = {
-      id: crypto.randomUUID(),
-      name: args.name,
-      notes: args.notes || '',
+      id: workoutId,
+      name: args.name.trim() || 'Workout',
+      notes: args.notes?.trim() || '',
       is_template: false,
-      created_at: now,
-      updated_at: now,
-      workout_exercises: args.exercises.map((ex, exIdx) => ({
-        id: crypto.randomUUID(),
-        name: ex.name,
-        notes: ex.notes,
-        order_index: exIdx,
-        workout_exercise_sets: ex.sets.map((s, sIdx) => ({
-          id: crypto.randomUUID(),
-          set_number: sIdx + 1,
-          weight: s.weight ?? null,
-          reps: s.reps ?? null,
-          is_completed: completed,
-        })),
-      })),
+      created_at: createdIso,
+      updated_at: nowIso,
+      workout_exercises: args.exercises.map((ex, exIdx) => {
+        const exerciseId = crypto.randomUUID();
+        const exUnit = ex.unit ?? args.unit ?? 'kg';
+        return {
+          id: exerciseId,
+          definition_id: ex.definition_id || undefined,
+          workout_id: workoutId,
+          name: ex.name,
+          notes: ex.notes || undefined,
+          order_index: exIdx,
+          created_at: createdIso,
+          updated_at: nowIso,
+          workout_exercise_sets: ex.sets.map((s, sIdx) => ({
+            id: crypto.randomUUID(),
+            exercise_id: exerciseId,
+            set_number: sIdx + 1,
+            weight: toKg(s.weight, s.unit ?? exUnit),
+            reps: s.reps ?? null,
+            rpe: s.rpe ?? null,
+            duration: s.duration != null ? String(s.duration) : null,
+            distance: s.distance ?? null,
+            is_completed: s.is_completed ?? completed,
+            created_at: createdIso,
+            updated_at: nowIso,
+          })),
+        };
+      }),
     };
 
     const saved = await persistWorkoutToBackend(token, payload, 'POST');
@@ -873,7 +988,7 @@ registerAppTool(
       content: [
         {
           type: 'text',
-          text: `Uploaded "${saved.name || args.name}" (${args.exercises.length} exercises, ${totalSets} sets) to Volc.`,
+          text: `Uploaded "${saved.name || args.name}" (${createdIso.slice(0, 10)}, ${args.exercises.length} exercises, ${totalSets} sets) to Volc.`,
         },
       ],
       structuredContent: buildSnapshotPayload('progress', '1week', data, source, error),
@@ -948,7 +1063,6 @@ async function sendWebResponse(res: http.ServerResponse, webRes: Response) {
 }
 
 async function startHttpServer(port: number) {
-  const sessions = new Map<string, { transport: WebStandardStreamableHTTPServerTransport; supabaseToken?: string }>();
   const bearerToken = process.env.MCP_BEARER_TOKEN || '';
   const oauthEnabled = isOAuthEnabled();
 
@@ -969,7 +1083,9 @@ async function startHttpServer(port: number) {
           ok: true,
           service: 'volc-mcp',
           oauth: oauthEnabled,
-          sessions: sessions.size,
+          stateless: true,
+          hash: SERVER_HASH,
+          started_at: SERVER_STARTED_AT,
         })
       );
       return;
@@ -987,7 +1103,7 @@ async function startHttpServer(port: number) {
 
     let userSupabaseToken: string | undefined;
     if (oauthEnabled) {
-      const tokenSession = getTokenSession(req.headers.authorization);
+      const tokenSession = await getTokenSession(req.headers.authorization);
       if (!tokenSession) {
         sendUnauthorized(res, req);
         return;
@@ -1004,42 +1120,10 @@ async function startHttpServer(port: number) {
 
     try {
       const webReq = await nodeToWebRequest(req);
-      const sessionId = req.headers['mcp-session-id'];
-      const sid = Array.isArray(sessionId) ? sessionId[0] : sessionId;
-
-      if (sid && sessions.has(sid)) {
-        const entry = sessions.get(sid)!;
-        if (userSupabaseToken) {
-          entry.supabaseToken = userSupabaseToken;
-        }
-        const webRes = await entry.transport.handleRequest(webReq);
-        await sendWebResponse(res, webRes);
-        return;
-      }
-
-      if (sid && !sessions.has(sid)) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: 'Session not found' }, id: null }));
-        return;
-      }
-
-      const sessionEntry: { transport: WebStandardStreamableHTTPServerTransport; supabaseToken?: string } = {
-        transport: undefined as unknown as WebStandardStreamableHTTPServerTransport,
-        supabaseToken: userSupabaseToken,
-      };
-
       const transport = new WebStandardStreamableHTTPServerTransport({
-        sessionIdGenerator: () => crypto.randomUUID(),
-        onsessioninitialized: (newSid) => {
-          sessions.set(newSid, sessionEntry);
-        },
-        onsessionclosed: (closedSid) => {
-          sessions.delete(closedSid);
-        },
+        sessionIdGenerator: undefined,
       });
-      sessionEntry.transport = transport;
-
-      const mcpServer = createVolcMcpServer(() => sessionEntry.supabaseToken);
+      const mcpServer = createVolcMcpServer(() => userSupabaseToken);
       await mcpServer.connect(transport);
       const webRes = await transport.handleRequest(webReq);
       await sendWebResponse(res, webRes);

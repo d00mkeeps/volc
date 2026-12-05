@@ -73,7 +73,9 @@ function loadOAuthState() {
     if (Array.isArray(raw.tokenSessions)) {
       const now = Date.now();
       for (const [k, v] of raw.tokenSessions) {
-        if (v && v.expiresAt > now) tokenSessions.set(k, v);
+        if (v && (v.expiresAt > now || Boolean(v.supabaseRefreshToken))) {
+          tokenSessions.set(k, v);
+        }
       }
     }
   } catch {
@@ -384,14 +386,61 @@ export function isOAuthEnabled(): boolean {
   return process.env.MCP_OAUTH_ENABLED === 'true' && Boolean(SUPABASE_URL && SUPABASE_KEY);
 }
 
-export function getTokenSession(authHeader: string | undefined): TokenSession | null {
+const inflightRefreshes = new Map<string, Promise<TokenSession | null>>();
+
+async function refreshSupabaseSession(session: TokenSession): Promise<TokenSession | null> {
+  if (!session.supabaseRefreshToken || !SUPABASE_URL || !SUPABASE_KEY) {
+    return null;
+  }
+  const existing = inflightRefreshes.get(session.mcpToken);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const sbRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ refresh_token: session.supabaseRefreshToken }),
+      });
+      if (!sbRes.ok) {
+        tokenSessions.delete(session.mcpToken);
+        saveOAuthState();
+        return null;
+      }
+      const sbData = (await sbRes.json()) as {
+        access_token?: string;
+        refresh_token?: string;
+        expires_in?: number;
+      };
+      if (!sbData.access_token) {
+        return null;
+      }
+      session.supabaseAccessToken = sbData.access_token;
+      session.supabaseRefreshToken = sbData.refresh_token || session.supabaseRefreshToken;
+      session.expiresAt = Date.now() + (sbData.expires_in ? sbData.expires_in * 1000 : 3600_000);
+      saveOAuthState();
+      return session;
+    } catch {
+      return null;
+    } finally {
+      inflightRefreshes.delete(session.mcpToken);
+    }
+  })();
+
+  inflightRefreshes.set(session.mcpToken, task);
+  return task;
+}
+
+export async function getTokenSession(authHeader: string | undefined): Promise<TokenSession | null> {
   if (!authHeader?.startsWith('Bearer ')) return null;
   const token = authHeader.slice('Bearer '.length).trim();
   const session = tokenSessions.get(token);
   if (!session) return null;
-  if (Date.now() > session.expiresAt) {
-    tokenSessions.delete(token);
-    return null;
+  if (Date.now() > session.expiresAt - 60_000) {
+    return await refreshSupabaseSession(session);
   }
   return session;
 }
