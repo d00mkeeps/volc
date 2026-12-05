@@ -24,7 +24,7 @@
 
 html,
 body {
-  background: var(--bg);
+  background: var(--color-background-primary, var(--bg));
   color: var(--text);
   color-scheme: dark;
   width: 100%;
@@ -48,6 +48,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  border-radius: var(--border-radius-lg, 14px);
+  border: 1px solid var(--border);
   overflow: hidden;
 }
 
