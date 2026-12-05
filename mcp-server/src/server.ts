@@ -356,7 +356,7 @@ function createVolcMcpServer(getUserToken?: () => string | undefined): McpServer
     },
     {
       instructions:
-        `[volc-mcp:${SERVER_HASH}] Only open_volc and refresh_volc render the interactive Volc app UI. All other tools (log_workout, update_workout_notes, get_progress, get_upcoming_workout, start_workout, toggle_set_complete, complete_workout) are headless and do not open a new app card. When talking about Volc and ~8 or more messages have passed since the Volc app was last shown (or after finishing a batch of workout uploads), call refresh_volc to display an updated Volc app. When the user pastes raw workout notes or shorthand, format and upload them via log_workout (passing date when known). You can call check_mcp_version with expected_hash="${SERVER_HASH}" to detect if the server was updated mid-chat; if mismatched, tell the user to open a new chat.`,
+        `[volc-mcp:${SERVER_HASH}] Only open_volc and refresh_volc render the interactive Volc app UI. All other tools (log_workout, update_workout_notes, get_progress, get_upcoming_workout, start_workout, toggle_set_complete, complete_workout) are headless and do not open a new app card. If we are discussing Volc and the app hasn't been shown recently (or after a batch of updates), use your judgment and call refresh_volc (or open_volc) if showing it would be helpful. When the user pastes raw workout notes or shorthand, format and upload them via log_workout (passing date when known). You can call check_mcp_version with expected_hash="${SERVER_HASH}" to detect if the server was updated mid-chat; if mismatched, tell the user to open a new chat.`,
     }
   );
   const effectiveToken = () => getUserToken?.() || VOLC_API_TOKEN;
