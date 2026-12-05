@@ -140,11 +140,33 @@ interface BackendWorkoutSet {
   weight?: number | null;
   reps?: number | null;
   rpe?: number | null;
+  estimated_1rm?: number | null;
   duration?: string | null;
   distance?: number | null;
   is_completed?: boolean;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface WorkoutDetail {
+  id: string;
+  name: string;
+  date: string;
+  notes?: string;
+  exercises: Array<{
+    name: string;
+    notes?: string;
+    sets: Array<{ weight: number | null; reps: number | null; rpe?: number | null }>;
+  }>;
+}
+
+export interface StrengthTrendItem {
+  name: string;
+  start_e1rm: number;
+  current_e1rm: number;
+  delta_kg: number;
+  delta_pct: number;
+  points: Array<{ date: string; e1rm: number }>;
 }
 
 interface BackendWorkoutExercise {
@@ -343,6 +365,102 @@ async function fetchUserDisplayName(overrideToken?: string): Promise<string | nu
   }
 }
 
+function buildRecentWorkoutDetails(workouts: BackendWorkout[]): WorkoutDetail[] {
+  const cutoffMs = Date.now() - 75 * 24 * 60 * 60 * 1000;
+  return workouts
+    .filter((w) => !w.is_template && w.created_at && Date.parse(w.created_at) >= cutoffMs)
+    .slice()
+    .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''))
+    .map((w) => ({
+      id: w.id,
+      name: w.name || 'Workout',
+      date: (w.created_at || '').slice(0, 10),
+      notes: w.notes || undefined,
+      exercises: (w.workout_exercises ?? [])
+        .slice()
+        .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
+        .map((ex) => ({
+          name: ex.name,
+          notes: ex.notes || undefined,
+          sets: (ex.workout_exercise_sets ?? [])
+            .slice()
+            .sort((a, b) => (a.set_number ?? 0) - (b.set_number ?? 0))
+            .map((s) => ({
+              weight: s.weight ?? null,
+              reps: s.reps ?? null,
+              rpe: s.rpe ?? null,
+            })),
+        })),
+    }));
+}
+
+function computeStrengthTrends(workouts: BackendWorkout[]): StrengthTrendItem[] {
+  const computeWindow = (minDateMs: number): StrengthTrendItem[] => {
+    const byExercise = new Map<string, { displayName: string; byDate: Map<string, number> }>();
+    const sorted = workouts
+      .filter((w) => !w.is_template && w.created_at && Date.parse(w.created_at) >= minDateMs)
+      .slice()
+      .sort((a, b) => Date.parse(a.created_at || '') - Date.parse(b.created_at || ''));
+
+    for (const w of sorted) {
+      const dateStr = (w.created_at || '').slice(0, 10);
+      if (!dateStr) continue;
+      for (const ex of w.workout_exercises ?? []) {
+        const key = (ex.name || '').trim().toLowerCase();
+        if (!key) continue;
+        let bestForSession = 0;
+        for (const s of ex.workout_exercise_sets ?? []) {
+          if (s.is_completed === false) continue;
+          const rawE1rm =
+            typeof s.estimated_1rm === 'number' && s.estimated_1rm > 0
+              ? s.estimated_1rm
+              : typeof s.weight === 'number' && s.weight > 0 && typeof s.reps === 'number' && s.reps > 0
+              ? s.reps === 1
+                ? s.weight
+                : s.weight * (1 + s.reps / 30)
+              : 0;
+          if (rawE1rm > bestForSession) bestForSession = rawE1rm;
+        }
+        if (bestForSession <= 0) continue;
+        let entry = byExercise.get(key);
+        if (!entry) {
+          entry = { displayName: ex.name.trim(), byDate: new Map() };
+          byExercise.set(key, entry);
+        }
+        const prev = entry.byDate.get(dateStr) ?? 0;
+        if (bestForSession > prev) entry.byDate.set(dateStr, Math.round(bestForSession * 10) / 10);
+      }
+    }
+
+    const trends: StrengthTrendItem[] = [];
+    for (const entry of byExercise.values()) {
+      const points = Array.from(entry.byDate.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, e1rm]) => ({ date, e1rm }));
+      if (points.length < 2) continue;
+      const start = points[0].e1rm;
+      const current = points[points.length - 1].e1rm;
+      const deltaKg = Math.round((current - start) * 10) / 10;
+      if (deltaKg <= 0 || start <= 0) continue;
+      const deltaPct = Math.round(((current - start) / start) * 1000) / 10;
+      trends.push({
+        name: entry.displayName,
+        start_e1rm: start,
+        current_e1rm: current,
+        delta_kg: deltaKg,
+        delta_pct: deltaPct,
+        points,
+      });
+    }
+
+    trends.sort((a, b) => b.delta_pct - a.delta_pct || b.delta_kg - a.delta_kg);
+    return trends.slice(0, 3);
+  };
+
+  const recent = computeWindow(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  return recent.length >= 3 ? recent : computeWindow(0);
+}
+
 function buildSnapshotPayload(
   activeTab: 'upcoming' | 'progress',
   timeframe: TimeframeKey,
@@ -350,7 +468,9 @@ function buildSnapshotPayload(
   source: 'backend' | 'unavailable',
   error?: string,
   upcomingOverride?: UpcomingWorkout | null,
-  userName?: string | null
+  userName?: string | null,
+  recentWorkouts?: WorkoutDetail[],
+  strengthTrends?: StrengthTrendItem[]
 ) {
   return {
     active_tab: activeTab,
@@ -362,6 +482,8 @@ function buildSnapshotPayload(
     upcoming_workout: dashboard ? (upcomingOverride ?? cachedUpcomingWorkout) : null,
     active_session: dashboard ? activeSession : null,
     dashboard,
+    ...(recentWorkouts ? { recent_workouts: recentWorkouts } : {}),
+    ...(strengthTrends ? { strength_trends: strengthTrends } : {}),
   };
 }
 
@@ -430,9 +552,10 @@ const renderVolcAppView = async (
   verb: string
 ) => {
   const token = effectiveToken();
-  const [{ data, source, error }, userName] = await Promise.all([
+  const [{ data, source, error }, userName, workoutData] = await Promise.all([
     fetchDashboard(),
     fetchUserDisplayName(token),
+    token ? fetchUserWorkouts(token) : Promise.resolve({ workouts: [], upcoming: null, rawUpcoming: null }),
   ]);
 
   if (!data) {
@@ -442,8 +565,20 @@ const renderVolcAppView = async (
     };
   }
 
-  const { upcoming } = token ? await fetchUserWorkouts(token) : { upcoming: null };
-  const payload = buildSnapshotPayload(tab, timeframe, data, source, undefined, upcoming, userName);
+  const upcoming = workoutData.upcoming;
+  const recentWorkouts = buildRecentWorkoutDetails(workoutData.workouts);
+  const strengthTrends = computeStrengthTrends(workoutData.workouts);
+  const payload = buildSnapshotPayload(
+    tab,
+    timeframe,
+    data,
+    source,
+    undefined,
+    upcoming,
+    userName,
+    recentWorkouts,
+    strengthTrends
+  );
 
   const workoutLine = upcoming
     ? `Next workout: ${upcoming.title} (${upcoming.exercises.length} exercises, ${upcoming.exercises.reduce((acc, ex) => acc + ex.sets, 0)} sets).`
@@ -529,7 +664,11 @@ server.registerTool(
   },
   async (args) => {
     const timeframe = args.timeframe ?? '1month';
-    const { data, source, error } = await fetchDashboard();
+    const token = effectiveToken();
+    const [{ data, source, error }, workoutData] = await Promise.all([
+      fetchDashboard(),
+      token ? fetchUserWorkouts(token) : Promise.resolve({ workouts: [], upcoming: null, rawUpcoming: null }),
+    ]);
     if (!data) {
       return {
         content: [{ type: 'text', text: `Volc unavailable: ${error || 'Backend unreachable.'}` }],
@@ -537,6 +676,8 @@ server.registerTool(
       };
     }
     const tf = data[timeframe];
+    const recentWorkouts = buildRecentWorkoutDetails(workoutData.workouts);
+    const strengthTrends = computeStrengthTrends(workoutData.workouts);
     return {
       content: [
         {
@@ -544,7 +685,17 @@ server.registerTool(
           text: `Progress (${timeframe}): ${tf.actualMetrics.workouts} workouts, ${tf.actualMetrics.exercises} exercises, ${tf.actualMetrics.sets} sets.`,
         },
       ],
-      structuredContent: buildSnapshotPayload('progress', timeframe, data, source),
+      structuredContent: buildSnapshotPayload(
+        'progress',
+        timeframe,
+        data,
+        source,
+        undefined,
+        workoutData.upcoming,
+        undefined,
+        recentWorkouts,
+        strengthTrends
+      ),
     };
   }
 );

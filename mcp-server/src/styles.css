@@ -516,27 +516,53 @@ body {
   color: var(--text-dim);
 }
 
-/* Consistency Heatmap */
-.volc-heatmap-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 5px;
+/* Consistency Heatmap (7 days across top, 8 weeks downwards) */
+.volc-heatmap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin-top: 6px;
 }
 
-.volc-heatmap-col {
+.volc-heatmap-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
+.volc-heatmap-weekday {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+.volc-heatmap-rows {
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
 
+.volc-heatmap-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
 .volc-heatmap-cell {
+  appearance: none;
   width: 100%;
   aspect-ratio: 1;
   border-radius: 4px;
   background: #141414;
   border: 1px solid var(--border);
-  transition: transform 0.12s ease, border-color 0.12s ease;
+  padding: 0;
+  transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.volc-heatmap-cell.future {
+  opacity: 0.35;
 }
 
 .volc-heatmap-cell.active {
@@ -544,37 +570,124 @@ body {
   border-color: var(--volc-light);
 }
 
+.volc-heatmap-cell.interactive {
+  cursor: pointer;
+}
+
+.volc-heatmap-cell.interactive:hover {
+  transform: scale(1.08);
+  border-color: #ffffff;
+}
+
+.volc-heatmap-cell.interactive:active {
+  transform: scale(0.92);
+}
+
 .volc-heatmap-cell.today {
   box-shadow: 0 0 0 1px #ffffff;
 }
 
-/* Muscle Volume Bars */
-.volc-bar-list {
+/* Strength Trends Graph */
+.volc-trends-wrap {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.volc-trends-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.volc-trends-legend {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-.volc-bar-row {
-  display: grid;
-  grid-template-columns: 80px 1fr 36px;
+.volc-trend-chip {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 11px;
+}
+
+.volc-trend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.volc-trend-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.volc-trend-val {
+  color: var(--text-muted);
+}
+
+.volc-trend-delta {
+  color: var(--green);
+  font-weight: 600;
+}
+
+/* Workout Detail Modal */
+.volc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 40;
+}
+
+.volc-modal-card {
+  width: 100%;
+  max-width: 460px;
+  max-height: 80vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+}
+
+.volc-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.volc-modal-ex-row {
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.volc-modal-ex-row:last-child {
+  border-bottom: none;
+}
+
+.volc-modal-sets {
   font-size: 12px;
-}
-
-.volc-bar-track {
-  height: 6px;
-  border-radius: 999px;
-  background: #151515;
-  overflow: hidden;
-}
-
-.volc-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--volc);
-  transition: width 0.25s ease;
+  color: var(--text-muted);
 }
 
 .volc-footer-note {

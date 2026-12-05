@@ -75,6 +75,27 @@ interface ActiveWorkoutSession {
   logs: ActiveSetLog[];
 }
 
+interface WorkoutDetail {
+  id: string;
+  name: string;
+  date: string;
+  notes?: string;
+  exercises: Array<{
+    name: string;
+    notes?: string;
+    sets: Array<{ weight: number | null; reps: number | null; rpe?: number | null }>;
+  }>;
+}
+
+interface StrengthTrendItem {
+  name: string;
+  start_e1rm: number;
+  current_e1rm: number;
+  delta_kg: number;
+  delta_pct: number;
+  points: Array<{ date: string; e1rm: number }>;
+}
+
 interface VolcPayload {
   active_tab?: TabKey;
   timeframe?: TimeframeKey;
@@ -85,6 +106,8 @@ interface VolcPayload {
   upcoming_workout?: UpcomingWorkout | null;
   active_session?: ActiveWorkoutSession | null;
   dashboard?: AllTimeframeData | null;
+  recent_workouts?: WorkoutDetail[];
+  strength_trends?: StrengthTrendItem[];
 }
 
 const TIMEFRAME_LABELS: Array<{ key: TimeframeKey; label: string }> = [
@@ -185,47 +208,200 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
   );
 }
 
-function ConsistencyHeatmap({ workoutDates }: { workoutDates: string[] }) {
+const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const TREND_COLORS = ['#f84f3e', '#30d158', '#ff8c00'];
+
+function ConsistencyHeatmap({
+  workoutDates,
+  workoutsByDate,
+  onSelectDate,
+}: {
+  workoutDates: string[];
+  workoutsByDate: Map<string, WorkoutDetail[]>;
+  onSelectDate: (date: string) => void;
+}) {
   const activeSet = useMemo(() => new Set(workoutDates.map((d) => d.slice(0, 10))), [workoutDates]);
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const weeks = useMemo(() => {
-    const cols: Array<Array<{ date: string; active: boolean; isToday: boolean }>> = [];
-    const today = new Date();
-    const totalDays = 56; // 8 weeks
-    const start = new Date(today);
-    start.setUTCDate(today.getUTCDate() - (totalDays - 1));
+    const rows: Array<Array<{ date: string; active: boolean; isToday: boolean; isFuture: boolean; label: string }>> = [];
+    const now = new Date();
+    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    // Monday-based day index (0 = Mon .. 6 = Sun)
+    const dow = (todayUtc.getUTCDay() + 6) % 7;
+    const currentWeekMonday = new Date(todayUtc);
+    currentWeekMonday.setUTCDate(todayUtc.getUTCDate() - dow);
+
+    const firstWeekMonday = new Date(currentWeekMonday);
+    firstWeekMonday.setUTCDate(currentWeekMonday.getUTCDate() - 7 * 7);
 
     for (let w = 0; w < 8; w++) {
-      const col: Array<{ date: string; active: boolean; isToday: boolean }> = [];
+      const row: Array<{ date: string; active: boolean; isToday: boolean; isFuture: boolean; label: string }> = [];
       for (let d = 0; d < 7; d++) {
-        const cur = new Date(start);
-        cur.setUTCDate(start.getUTCDate() + w * 7 + d);
+        const cur = new Date(firstWeekMonday);
+        cur.setUTCDate(firstWeekMonday.getUTCDate() + w * 7 + d);
         const iso = cur.toISOString().slice(0, 10);
-        col.push({
+        const dayWorkouts = workoutsByDate.get(iso) ?? [];
+        const hasWorkout = activeSet.has(iso) || dayWorkouts.length > 0;
+        const label =
+          dayWorkouts.length > 0
+            ? `${iso} · ${dayWorkouts.map((wk) => wk.name).join(', ')}`
+            : hasWorkout
+            ? `${iso} · Workout logged`
+            : iso;
+        row.push({
           date: iso,
-          active: activeSet.has(iso),
+          active: hasWorkout,
           isToday: iso === todayStr,
+          isFuture: iso > todayStr,
+          label,
         });
       }
-      cols.push(col);
+      rows.push(row);
     }
-    return cols;
-  }, [activeSet, todayStr]);
+    return rows;
+  }, [activeSet, workoutsByDate, todayStr]);
 
   return (
-    <div className="volc-heatmap-grid" aria-label="8-week workout consistency calendar">
-      {weeks.map((col, wIdx) => (
-        <div key={wIdx} className="volc-heatmap-col">
-          {col.map((cell) => (
-            <div
-              key={cell.date}
-              title={`${cell.date}${cell.active ? ' · Workout logged' : ''}`}
-              className={`volc-heatmap-cell${cell.active ? ' active' : ''}${cell.isToday ? ' today' : ''}`}
-            />
-          ))}
-        </div>
-      ))}
+    <div className="volc-heatmap-wrap" aria-label="8-week workout consistency calendar">
+      <div className="volc-heatmap-weekdays" aria-hidden="true">
+        {WEEKDAY_HEADERS.map((lbl, idx) => (
+          <span key={idx} className="volc-heatmap-weekday">
+            {lbl}
+          </span>
+        ))}
+      </div>
+      <div className="volc-heatmap-rows">
+        {weeks.map((row, wIdx) => (
+          <div key={wIdx} className="volc-heatmap-row">
+            {row.map((cell) =>
+              cell.active ? (
+                <button
+                  key={cell.date}
+                  type="button"
+                  title={cell.label}
+                  aria-label={`Open workout from ${cell.label}`}
+                  className={`volc-heatmap-cell active interactive${cell.isToday ? ' today' : ''}`}
+                  onClick={() => onSelectDate(cell.date)}
+                />
+              ) : (
+                <div
+                  key={cell.date}
+                  title={cell.label}
+                  className={`volc-heatmap-cell${cell.isToday ? ' today' : ''}${cell.isFuture ? ' future' : ''}`}
+                />
+              )
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StrengthTrendsChart({ trends }: { trends: StrengthTrendItem[] }) {
+  if (!trends.length) {
+    return (
+      <div className="volc-chart-sub" style={{ padding: '12px 0' }}>
+        Log at least two sessions of an exercise to see strength trend upticks.
+      </div>
+    );
+  }
+
+  const allDates = Array.from(new Set(trends.flatMap((t) => t.points.map((p) => p.date)))).sort();
+  const minMs = allDates.length ? Date.parse(allDates[0]) : 0;
+  const maxMs = allDates.length > 1 ? Date.parse(allDates[allDates.length - 1]) : minMs + 86_400_000;
+  const spanMs = Math.max(86_400_000, maxMs - minMs);
+
+  const maxPct = Math.max(
+    5,
+    ...trends.flatMap((t) =>
+      t.points.map((p) => ((p.e1rm - t.start_e1rm) / t.start_e1rm) * 100)
+    )
+  );
+
+  const W = 520;
+  const H = 136;
+  const padL = 34;
+  const padR = 12;
+  const padT = 12;
+  const padB = 22;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const xForDate = (date: string) => padL + ((Date.parse(date) - minMs) / spanMs) * plotW;
+  const yForPct = (pct: number) => padT + plotH - (Math.max(0, pct) / maxPct) * plotH;
+
+  return (
+    <div className="volc-trends-wrap">
+      <svg viewBox={`0 0 ${W} ${H}`} className="volc-trends-svg" role="img" aria-label="Top 3 strength trend upticks">
+        {[0, 0.5, 1].map((frac) => {
+          const val = Math.round(maxPct * frac);
+          const y = yForPct(maxPct * frac);
+          return (
+            <g key={frac}>
+              <line
+                x1={padL}
+                y1={y}
+                x2={W - padR}
+                y2={y}
+                stroke="#202020"
+                strokeDasharray={frac === 0 ? undefined : '3 3'}
+                strokeWidth="1"
+              />
+              <text x={padL - 6} y={y + 3} fill="#666666" fontSize="9.5" textAnchor="end">
+                +{val}%
+              </text>
+            </g>
+          );
+        })}
+
+        {allDates.length > 0 && (
+          <>
+            <text x={padL} y={H - 5} fill="#666666" fontSize="9.5" textAnchor="start">
+              {allDates[0].slice(5)}
+            </text>
+            {allDates.length > 1 && (
+              <text x={W - padR} y={H - 5} fill="#666666" fontSize="9.5" textAnchor="end">
+                {allDates[allDates.length - 1].slice(5)}
+              </text>
+            )}
+          </>
+        )}
+
+        {trends.map((t, idx) => {
+          const color = TREND_COLORS[idx % TREND_COLORS.length];
+          const pts = t.points.map((p) => {
+            const pct = ((p.e1rm - t.start_e1rm) / t.start_e1rm) * 100;
+            return { x: xForDate(p.date), y: yForPct(pct), date: p.date, e1rm: p.e1rm };
+          });
+          const pathD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+          return (
+            <g key={t.name}>
+              <path d={pathD} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              {pts.map((pt) => (
+                <circle key={`${t.name}-${pt.date}`} cx={pt.x} cy={pt.y} r="3" fill={color}>
+                  <title>{`${t.name} · ${pt.date}: ${pt.e1rm} kg e1RM`}</title>
+                </circle>
+              ))}
+            </g>
+          );
+        })}
+      </svg>
+
+      <div className="volc-trends-legend">
+        {trends.map((t, idx) => {
+          const color = TREND_COLORS[idx % TREND_COLORS.length];
+          return (
+            <div key={t.name} className="volc-trend-chip">
+              <span className="volc-trend-dot" style={{ background: color }} aria-hidden="true" />
+              <span className="volc-trend-name">{t.name}</span>
+              <span className="volc-trend-val tabular">{t.current_e1rm} kg</span>
+              <span className="volc-trend-delta tabular">+{t.delta_pct}%</span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -239,6 +415,10 @@ function VolcMcpApp() {
   const [dataSource, setDataSource] = useState<'backend' | 'unavailable'>('unavailable');
   const [backendError, setBackendError] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
+  const [recentWorkouts, setRecentWorkouts] = useState<WorkoutDetail[]>([]);
+  const [strengthTrends, setStrengthTrends] = useState<StrengthTrendItem[]>([]);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedWorkoutIdx, setSelectedWorkoutIdx] = useState(0);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; kind: 'success' | 'error' } | null>(null);
@@ -263,6 +443,12 @@ function VolcMcpApp() {
     if (payload.data_source) setDataSource(payload.data_source);
     if ('backend_error' in payload) setBackendError(payload.backend_error ?? null);
     if ('user_name' in payload) setUserName(payload.user_name ?? null);
+    if ('recent_workouts' in payload && Array.isArray(payload.recent_workouts)) {
+      setRecentWorkouts(payload.recent_workouts);
+    }
+    if ('strength_trends' in payload && Array.isArray(payload.strength_trends)) {
+      setStrengthTrends(payload.strength_trends);
+    }
   }, []);
 
   const { app, isConnected, error } = useApp({
@@ -447,10 +633,37 @@ function VolcMcpApp() {
   );
 
   const currentTfData = dashboard?.[timeframe];
-  const maxMuscleSets = useMemo(
-    () => Math.max(1, ...(currentTfData?.muscleBalance.map((m) => m.sets) ?? [1])),
-    [currentTfData]
+
+  const workoutsByDate = useMemo(() => {
+    const map = new Map<string, WorkoutDetail[]>();
+    for (const w of recentWorkouts) {
+      const d = (w.date || '').slice(0, 10);
+      if (!d) continue;
+      const arr = map.get(d) ?? [];
+      arr.push(w);
+      map.set(d, arr);
+    }
+    return map;
+  }, [recentWorkouts]);
+
+  const selectedDayWorkouts = useMemo(
+    () => (selectedDate ? workoutsByDate.get(selectedDate) ?? [] : []),
+    [selectedDate, workoutsByDate]
   );
+
+  React.useEffect(() => {
+    if (!selectedDate) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedDate(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedDate]);
+
+  const handleOpenDate = (date: string) => {
+    setSelectedWorkoutIdx(0);
+    setSelectedDate(date);
+  };
 
   const isSessionActive = session?.status === 'in_progress';
 
@@ -690,28 +903,94 @@ function VolcMcpApp() {
                   Last 8 weeks · <span className="tabular">{currentTfData.consistency.totalWorkouts}</span> sessions
                 </div>
               </div>
-              <ConsistencyHeatmap workoutDates={dashboard['2months'].consistency.workoutDates} />
+              <ConsistencyHeatmap
+                workoutDates={dashboard['2months'].consistency.workoutDates}
+                workoutsByDate={workoutsByDate}
+                onSelectDate={handleOpenDate}
+              />
             </div>
           </div>
 
           <div className="volc-card">
-            <div className="volc-chart-title">Volume Breakdown</div>
-            <div className="volc-bar-list">
-              {currentTfData.muscleBalance.map((m) => (
-                <div key={m.muscle} className="volc-bar-row">
-                  <span style={{ color: 'var(--text-muted)' }}>{m.muscle}</span>
-                  <div className="volc-bar-track">
-                    <div
-                      className="volc-bar-fill"
-                      style={{ width: `${Math.round((m.sets / maxMuscleSets) * 100)}%` }}
-                    />
-                  </div>
-                  <span className="tabular" style={{ textAlign: 'right', color: 'var(--text)' }}>
-                    {m.sets}
-                  </span>
-                </div>
-              ))}
+            <div>
+              <div className="volc-chart-title">Strength Trends</div>
+              <div className="volc-chart-sub">Top 3 upticks · estimated 1RM</div>
             </div>
+            <StrengthTrendsChart trends={strengthTrends} />
+          </div>
+        </div>
+      )}
+
+      {selectedDate && (
+        <div
+          className="volc-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workout details"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedDate(null);
+          }}
+        >
+          <div className="volc-modal-card volc-fade-in">
+            <div className="volc-modal-header">
+              <div>
+                <div className="volc-eyebrow">{selectedDate}</div>
+                <div className="volc-heading">
+                  {selectedDayWorkouts[selectedWorkoutIdx]?.name ?? 'Logged Workout'}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="volc-btn-secondary"
+                aria-label="Close workout details"
+                onClick={() => setSelectedDate(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {selectedDayWorkouts.length > 1 && (
+              <div className="volc-tabs">
+                {selectedDayWorkouts.map((wk, idx) => (
+                  <button
+                    key={wk.id}
+                    type="button"
+                    className={`volc-tab${selectedWorkoutIdx === idx ? ' active' : ''}`}
+                    onClick={() => setSelectedWorkoutIdx(idx)}
+                  >
+                    {wk.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {selectedDayWorkouts[selectedWorkoutIdx] ? (
+              <>
+                {selectedDayWorkouts[selectedWorkoutIdx].notes && (
+                  <div className="volc-chart-sub">{selectedDayWorkouts[selectedWorkoutIdx].notes}</div>
+                )}
+                <div className="volc-exercise-list">
+                  {selectedDayWorkouts[selectedWorkoutIdx].exercises.map((ex, i) => (
+                    <div key={`${ex.name}-${i}`} className="volc-modal-ex-row">
+                      <div className="volc-exercise-name">{ex.name}</div>
+                      <div className="volc-modal-sets tabular">
+                        {ex.sets
+                          .map((s) => {
+                            const w = s.weight != null && s.weight > 0 ? `${s.weight}kg` : 'BW';
+                            return s.reps != null ? `${w} × ${s.reps}` : w;
+                          })
+                          .join(' · ') || 'No sets'}
+                      </div>
+                      {ex.notes && <div className="volc-exercise-muscle">{ex.notes}</div>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="volc-chart-sub">
+                Workout logged on {selectedDate}. Tap Refresh to sync full exercise details.
+              </div>
+            )}
           </div>
         </div>
       )}
