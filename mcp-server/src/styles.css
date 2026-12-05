@@ -24,7 +24,7 @@
 
 html,
 body {
-  background: var(--color-background-primary, var(--bg));
+  background: var(--color-background-secondary, var(--color-background-primary, var(--bg)));
   color: var(--text);
   color-scheme: dark;
   width: 100%;
