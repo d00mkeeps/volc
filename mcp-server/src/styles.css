@@ -24,7 +24,7 @@
 
 html,
 body {
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
   font-family: var(--font);
   font-size: 13px;
