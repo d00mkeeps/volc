@@ -62,3 +62,6 @@ expo-env.d.ts
 
 /notes
 **/__pycache__/
+
+# mcp-server runtime state
+**/.oauth-state.json

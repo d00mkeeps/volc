@@ -1,0 +1,444 @@
+:root {
+  --bg: #000000;
+  --surface: #0c0c0c;
+  --surface-hover: #191919;
+  --border: #202020;
+  --border-strong: #2e2e2e;
+  --text: #ffffff;
+  --text-muted: #888888;
+  --text-dim: #555555;
+  --volc: #f84f3e;
+  --volc-light: #f86b5c;
+  --volc-muted: #d4412f;
+  --green: #30d158;
+  --red: #ff453a;
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.volc-shell {
+  background: var(--bg);
+  color: var(--text);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 780px;
+  margin: 0 auto;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+/* Header */
+.volc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.volc-brand {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.volc-title {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.volc-subtitle {
+  font-size: 11px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Segmented Tabs */
+.volc-tabs {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px;
+  gap: 2px;
+}
+
+.volc-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.volc-tab:hover {
+  color: var(--text);
+}
+
+.volc-tab.active {
+  background: var(--surface-hover);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.volc-tab:active {
+  transform: scale(0.98);
+}
+
+/* Cards */
+.volc-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.volc-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.volc-eyebrow {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--volc);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+}
+
+.volc-heading {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.volc-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.volc-pill {
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.volc-pill.accent {
+  color: var(--volc-light);
+  border-color: rgba(248, 79, 62, 0.35);
+  background: rgba(248, 79, 62, 0.08);
+}
+
+/* Buttons */
+.volc-btn-primary {
+  appearance: none;
+  border: none;
+  background: var(--volc);
+  color: #ffffff;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease, background-color 0.15s ease;
+  white-space: nowrap;
+}
+
+.volc-btn-primary:hover {
+  background: var(--volc-light);
+}
+
+.volc-btn-primary:active {
+  transform: scale(0.98);
+}
+
+.volc-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.volc-btn-secondary {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.volc-btn-secondary:hover {
+  background: var(--surface-hover);
+}
+
+.volc-btn-secondary:active {
+  transform: scale(0.98);
+}
+
+/* Exercise Table */
+.volc-exercise-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.volc-exercise-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.15s ease;
+}
+
+.volc-exercise-row:last-child {
+  border-bottom: none;
+}
+
+.volc-exercise-row:hover {
+  background: var(--surface-hover);
+}
+
+.volc-exercise-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.volc-exercise-muscle {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 1px;
+}
+
+.volc-exercise-prescription {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: right;
+}
+
+.volc-exercise-load {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 64px;
+  text-align: right;
+}
+
+/* Active Workout Set Chips */
+.volc-set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.volc-set-chip {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.volc-set-chip:hover {
+  border-color: var(--text-muted);
+  color: var(--text);
+}
+
+.volc-set-chip.done {
+  background: rgba(48, 209, 88, 0.14);
+  border-color: rgba(48, 209, 88, 0.5);
+  color: var(--green);
+}
+
+.volc-set-chip:active {
+  transform: scale(0.97);
+}
+
+/* Progress Tab */
+.volc-timeframe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.volc-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.volc-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+.volc-kpi-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.volc-kpi-value {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin-top: 2px;
+}
+
+.volc-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .volc-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.volc-chart-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.volc-chart-sub {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* Consistency Heatmap */
+.volc-heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.volc-heatmap-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.volc-heatmap-cell {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: #141414;
+  border: 1px solid var(--border);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.volc-heatmap-cell.active {
+  background: var(--volc);
+  border-color: var(--volc-light);
+}
+
+.volc-heatmap-cell.today {
+  box-shadow: 0 0 0 1px #ffffff;
+}
+
+/* Muscle Volume Bars */
+.volc-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.volc-bar-row {
+  display: grid;
+  grid-template-columns: 80px 1fr 36px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.volc-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #151515;
+  overflow: hidden;
+}
+
+.volc-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--volc);
+  transition: width 0.25s ease;
+}
+
+.volc-footer-note {
+  font-size: 11px;
+  color: var(--text-dim);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}

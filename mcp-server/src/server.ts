@@ -1,0 +1,927 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import {
+  registerAppResource,
+  registerAppTool,
+  RESOURCE_MIME_TYPE,
+} from '@modelcontextprotocol/ext-apps/server';
+import { z } from 'zod/v4';
+import {
+  getTokenSession,
+  handleOAuthRequest,
+  isOAuthEnabled,
+  sendUnauthorized,
+} from './oauth.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const VOLC_URI = 'ui://volc/app.html';
+const VOLC_BACKEND_URL = process.env.VOLC_BACKEND_URL || 'http://127.0.0.1:8102';
+const VOLC_API_TOKEN = process.env.VOLC_API_TOKEN || '';
+
+export type TimeframeKey = '1week' | '2weeks' | '1month' | '2months';
+
+export interface MuscleBalanceItem {
+  muscle: string;
+  sets: number;
+}
+
+export interface WorkoutEntry {
+  id: string;
+  date: string;
+}
+
+export interface TimeframeData {
+  muscleBalance: MuscleBalanceItem[];
+  consistency: {
+    workoutDates: string[];
+    totalWorkouts: number;
+    workouts: WorkoutEntry[];
+  };
+  actualMetrics: {
+    workouts: number;
+    exercises: number;
+    sets: number;
+  };
+}
+
+export interface AllTimeframeData {
+  '1week': TimeframeData;
+  '2weeks': TimeframeData;
+  '1month': TimeframeData;
+  '2months': TimeframeData;
+  lastUpdated: string;
+}
+
+export interface ScheduledExercise {
+  id: string;
+  name: string;
+  muscleGroup: string;
+  sets: number;
+  repRange: string;
+  targetWeight: string;
+  restSeconds: number;
+}
+
+export interface UpcomingWorkout {
+  id: string;
+  title: string;
+  focus: string[];
+  scheduledLabel: string;
+  estimatedMinutes: number;
+  exercises: ScheduledExercise[];
+}
+
+export interface ActiveSetLog {
+  exerciseId: string;
+  setIndex: number;
+  reps: number;
+  weight: string;
+  completed: boolean;
+}
+
+export interface ActiveWorkoutSession {
+  sessionId: string;
+  workoutId: string;
+  title: string;
+  startedAt: string;
+  completedAt: string | null;
+  status: 'in_progress' | 'completed';
+  logs: ActiveSetLog[];
+}
+
+function resolveAppHtmlPath(): string {
+  if (process.env.VOLC_MCP_APP_HTML) {
+    return path.resolve(process.env.VOLC_MCP_APP_HTML);
+  }
+  const candidates = [
+    path.resolve(__dirname, '../mcp-app.html'),
+    path.resolve(__dirname, '../index.html'),
+    path.resolve(__dirname, '../../mcp-app.html'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return candidates[0];
+}
+
+interface BackendWorkoutSet {
+  id?: string;
+  exercise_id?: string;
+  set_number: number;
+  weight?: number | null;
+  reps?: number | null;
+  rpe?: number | null;
+  is_completed?: boolean;
+}
+
+interface BackendWorkoutExercise {
+  id?: string;
+  definition_id?: string;
+  workout_id?: string;
+  name: string;
+  order_index: number;
+  notes?: string;
+  workout_exercise_sets?: BackendWorkoutSet[];
+}
+
+interface BackendWorkout {
+  id: string;
+  user_id?: string;
+  name: string;
+  notes?: string;
+  description?: string;
+  created_at?: string;
+  updated_at?: string;
+  is_template?: boolean;
+  scheduled_time?: string;
+  image_id?: string | null;
+  workout_exercises?: BackendWorkoutExercise[];
+}
+
+let cachedUpcomingWorkout: UpcomingWorkout | null = null;
+let activeBackendWorkout: BackendWorkout | null = null;
+let activeSession: ActiveWorkoutSession | null = null;
+
+function mapBackendWorkoutToUpcoming(w: BackendWorkout): UpcomingWorkout {
+  const exercises: ScheduledExercise[] = (w.workout_exercises ?? [])
+    .slice()
+    .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
+    .map((ex, idx) => {
+      const setsArr = ex.workout_exercise_sets ?? [];
+      const repsList = setsArr.map((s) => s.reps).filter((r): r is number => typeof r === 'number' && r > 0);
+      const minR = repsList.length ? Math.min(...repsList) : 8;
+      const maxR = repsList.length ? Math.max(...repsList) : 10;
+      const repRange = minR === maxR ? `${minR}` : `${minR}–${maxR}`;
+      const weights = setsArr.map((s) => s.weight).filter((wt): wt is number => typeof wt === 'number' && wt > 0);
+      const targetWeight = weights.length ? `${weights[0]} kg` : 'BW';
+
+      return {
+        id: ex.id || `ex_${idx}`,
+        name: ex.name,
+        muscleGroup: ex.notes || 'Strength',
+        sets: Math.max(1, setsArr.length),
+        repRange,
+        targetWeight,
+        restSeconds: 90,
+      };
+    });
+
+  return {
+    id: w.id,
+    title: w.name || 'Scheduled Workout',
+    focus: [],
+    scheduledLabel: w.is_template ? 'Template · Next Up' : w.scheduled_time ? `Scheduled · ${w.scheduled_time}` : 'Next Workout',
+    estimatedMinutes: Math.max(20, exercises.length * 9),
+    exercises,
+  };
+}
+
+async function fetchUserWorkouts(
+  token: string
+): Promise<{ workouts: BackendWorkout[]; upcoming: UpcomingWorkout | null; rawUpcoming: BackendWorkout | null }> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const res = await fetch(`${VOLC_BACKEND_URL}/db/workouts/user`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const list = (await res.json()) as BackendWorkout[];
+    const workouts = Array.isArray(list) ? list : [];
+
+    // Pick first incomplete non-template workout, else latest template, else latest workout
+    const incomplete = workouts.find(
+      (w) =>
+        !w.is_template &&
+        (w.workout_exercises ?? []).some((ex) =>
+          (ex.workout_exercise_sets ?? []).some((s) => s.is_completed !== true)
+        )
+    );
+    const template = workouts.find((w) => w.is_template && (w.workout_exercises ?? []).length > 0);
+    const rawUpcoming = incomplete || template || workouts[0] || null;
+    const upcoming = rawUpcoming ? mapBackendWorkoutToUpcoming(rawUpcoming) : null;
+    cachedUpcomingWorkout = upcoming;
+    return { workouts, upcoming, rawUpcoming };
+  } catch {
+    clearTimeout(timeout);
+    return { workouts: [], upcoming: cachedUpcomingWorkout, rawUpcoming: null };
+  }
+}
+
+async function persistWorkoutToBackend(
+  token: string,
+  workout: BackendWorkout,
+  method: 'POST' | 'PUT'
+): Promise<BackendWorkout> {
+  const url =
+    method === 'POST' ? `${VOLC_BACKEND_URL}/db/workouts` : `${VOLC_BACKEND_URL}/db/workouts/${workout.id}`;
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(workout),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Volc backend ${method} ${url} failed (${res.status}): ${text.slice(0, 150)}`);
+  }
+  const json = (await res.json()) as BackendWorkout | { data?: BackendWorkout };
+  return 'data' in json && json.data ? json.data : (json as BackendWorkout);
+}
+
+async function fetchLiveDashboard(
+  overrideToken?: string
+): Promise<{ data: AllTimeframeData | null; source: 'backend' | 'unavailable'; error?: string }> {
+  const token = overrideToken || VOLC_API_TOKEN;
+  if (!token) {
+    return {
+      data: null,
+      source: 'unavailable',
+      error: 'Not authenticated — sign in with Apple to load your Volc data.',
+    };
+  }
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(`${VOLC_BACKEND_URL}/api/dashboard`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (res.ok) {
+      const json = (await res.json()) as AllTimeframeData;
+      return { data: json, source: 'backend' };
+    }
+    if (res.status === 401 || res.status === 403) {
+      return {
+        data: null,
+        source: 'unavailable',
+        error: 'Volc session expired or unauthorized — please reconnect.',
+      };
+    }
+    return {
+      data: null,
+      source: 'unavailable',
+      error: `Volc backend returned HTTP ${res.status}.`,
+    };
+  } catch {
+    return {
+      data: null,
+      source: 'unavailable',
+      error: `Volc backend unreachable at ${VOLC_BACKEND_URL}.`,
+    };
+  }
+}
+
+function buildSnapshotPayload(
+  activeTab: 'upcoming' | 'progress',
+  timeframe: TimeframeKey,
+  dashboard: AllTimeframeData | null,
+  source: 'backend' | 'unavailable',
+  error?: string,
+  upcomingOverride?: UpcomingWorkout | null
+) {
+  return {
+    active_tab: activeTab,
+    timeframe,
+    data_source: source,
+    backend_error: error ?? null,
+    backend_url: VOLC_BACKEND_URL,
+    upcoming_workout: dashboard ? (upcomingOverride ?? cachedUpcomingWorkout) : null,
+    active_session: dashboard ? activeSession : null,
+    dashboard,
+  };
+}
+
+function createVolcMcpServer(getUserToken?: () => string | undefined): McpServer {
+  const server = new McpServer({
+    name: 'volc',
+    version: '1.0.0',
+    icons: [
+      {
+        src: 'https://volc.uk/icon.png',
+        mimeType: 'image/png',
+      },
+      {
+        src: 'https://volc.uk/icon.svg',
+        mimeType: 'image/svg+xml',
+      },
+    ],
+  });
+  const effectiveToken = () => getUserToken?.() || VOLC_API_TOKEN;
+  const fetchDashboard = () => fetchLiveDashboard(effectiveToken());
+
+  registerAppResource(
+  server,
+  'Volc App UI',
+  VOLC_URI,
+  {
+    description: 'Interactive Volc MCP App with Upcoming Workout & Progress tabs',
+    mimeType: RESOURCE_MIME_TYPE,
+  },
+  async () => {
+    const htmlPath = resolveAppHtmlPath();
+    if (!fs.existsSync(htmlPath)) {
+      throw new Error(`Volc MCP App bundle not found at ${htmlPath}. Run 'npm run build' in mcp-server/.`);
+    }
+    const html = fs.readFileSync(htmlPath, 'utf-8');
+      return {
+        contents: [
+          {
+            uri: VOLC_URI,
+            mimeType: RESOURCE_MIME_TYPE,
+            text: html,
+            _meta: {
+              ui: {
+                csp: {
+                  connectDomains: [],
+                  resourceDomains: [],
+                  frameDomains: [],
+                },
+              },
+            },
+          },
+        ],
+      };
+  }
+);
+
+registerAppTool(
+  server,
+  'open_volc',
+  {
+    title: 'Open Volc',
+    description:
+      'Opens the inline Volc MCP App showing the Upcoming Workout (with Start button & exercise summary) and Progress (muscle balance spider chart, consistency heatmap, and metrics).',
+    inputSchema: z.object({
+      tab: z.enum(['upcoming', 'progress']).optional().describe('Initial tab to display (defaults to upcoming)'),
+      timeframe: z
+        .enum(['1week', '2weeks', '1month', '2months'])
+        .optional()
+        .describe('Initial timeframe for Progress tab (defaults to 1month)'),
+    }),
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: VOLC_URI,
+      },
+    },
+  },
+  async (args) => {
+    const tab = args.tab ?? 'upcoming';
+    const timeframe = args.timeframe ?? '1month';
+    const token = effectiveToken();
+    const { data, source, error } = await fetchDashboard();
+
+    if (!data) {
+      return {
+        content: [{ type: 'text', text: `Volc unavailable: ${error || 'Backend unreachable.'}` }],
+        structuredContent: buildSnapshotPayload(tab, timeframe, null, source, error),
+      };
+    }
+
+    const { upcoming } = token ? await fetchUserWorkouts(token) : { upcoming: null };
+    const payload = buildSnapshotPayload(tab, timeframe, data, source, undefined, upcoming);
+
+    const workoutLine = upcoming
+      ? `Next workout: ${upcoming.title} (${upcoming.exercises.length} exercises, ${upcoming.exercises.reduce((acc, ex) => acc + ex.sets, 0)} sets).`
+      : 'No upcoming workout found.';
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Volc opened on "${tab}" tab. ${workoutLine} Progress (${timeframe}): ${data[timeframe].actualMetrics.workouts} workouts, ${data[timeframe].actualMetrics.sets} sets.`,
+        },
+      ],
+      structuredContent: payload,
+    };
+  }
+);
+
+registerAppTool(
+  server,
+  'get_progress',
+  {
+    title: 'Get Volc Progress',
+    description: 'Fetches Volc dashboard progress metrics, muscle balance, and consistency calendar data.',
+    inputSchema: z.object({
+      timeframe: z.enum(['1week', '2weeks', '1month', '2months']).optional(),
+    }),
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: VOLC_URI,
+      },
+    },
+  },
+  async (args) => {
+    const timeframe = args.timeframe ?? '1month';
+    const { data, source, error } = await fetchDashboard();
+    if (!data) {
+      return {
+        content: [{ type: 'text', text: `Volc unavailable: ${error || 'Backend unreachable.'}` }],
+        structuredContent: buildSnapshotPayload('progress', timeframe, null, source, error),
+      };
+    }
+    const tf = data[timeframe];
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Progress (${timeframe}): ${tf.actualMetrics.workouts} workouts, ${tf.actualMetrics.exercises} exercises, ${tf.actualMetrics.sets} sets.`,
+        },
+      ],
+      structuredContent: buildSnapshotPayload('progress', timeframe, data, source),
+    };
+  }
+);
+
+registerAppTool(
+  server,
+  'get_upcoming_workout',
+  {
+    title: 'Get Upcoming Workout',
+    description: 'Returns the next scheduled Volc workout summary with exercise names, sets, and rep ranges.',
+    inputSchema: z.object({}),
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: VOLC_URI,
+      },
+    },
+  },
+  async () => {
+    const token = effectiveToken();
+    const { data, source, error } = await fetchDashboard();
+    if (!data || !token) {
+      return {
+        content: [{ type: 'text', text: `Volc unavailable: ${error || 'Backend unreachable.'}` }],
+        structuredContent: buildSnapshotPayload('upcoming', '1month', null, source, error),
+      };
+    }
+    const { upcoming } = await fetchUserWorkouts(token);
+    if (!upcoming) {
+      return {
+        content: [{ type: 'text', text: 'No upcoming or template workout found in your Volc account.' }],
+        structuredContent: buildSnapshotPayload('upcoming', '1month', data, source, undefined, null),
+      };
+    }
+    const lines = upcoming.exercises.map(
+      (ex) => `- ${ex.name}: ${ex.sets} × ${ex.repRange} (${ex.targetWeight})`
+    );
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Upcoming: ${upcoming.title}\n${lines.join('\n')}`,
+        },
+      ],
+      structuredContent: buildSnapshotPayload('upcoming', '1month', data, source, undefined, upcoming),
+    };
+  }
+);
+
+registerAppTool(
+  server,
+  'start_workout',
+  {
+    title: 'Start Workout',
+    description: 'Starts the next scheduled Volc workout in the backend and initializes set tracking.',
+    inputSchema: z.object({
+      workout_id: z.string().optional(),
+    }),
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: VOLC_URI,
+      },
+    },
+  },
+  async (args) => {
+    const token = effectiveToken();
+    if (!token) {
+      return {
+        content: [{ type: 'text', text: 'Volc unavailable: Not authenticated — sign in with Apple first.' }],
+        structuredContent: buildSnapshotPayload('upcoming', '1month', null, 'unavailable', 'Not authenticated.'),
+      };
+    }
+
+    const { workouts, rawUpcoming } = await fetchUserWorkouts(token);
+    const baseWorkout = (args.workout_id ? workouts.find((w) => w.id === args.workout_id) : null) || rawUpcoming;
+    if (!baseWorkout) {
+      throw new Error('No workout found to start.');
+    }
+
+    // If starting from a template or already-completed workout, create a fresh workout row in backend (POST /workouts)
+    const hasIncomplete =
+      !baseWorkout.is_template &&
+      (baseWorkout.workout_exercises ?? []).some((ex) =>
+        (ex.workout_exercise_sets ?? []).some((s) => s.is_completed !== true)
+      );
+
+    let targetWorkout: BackendWorkout;
+    if (hasIncomplete) {
+      targetWorkout = baseWorkout;
+    } else {
+      const newPayload: BackendWorkout = {
+        id: crypto.randomUUID(),
+        name: baseWorkout.name,
+        notes: baseWorkout.notes || '',
+        is_template: false,
+        workout_exercises: (baseWorkout.workout_exercises ?? []).map((ex, idx) => ({
+          id: crypto.randomUUID(),
+          definition_id: ex.definition_id,
+          name: ex.name,
+          order_index: ex.order_index ?? idx,
+          notes: ex.notes,
+          workout_exercise_sets: (ex.workout_exercise_sets ?? []).map((s, sIdx) => ({
+            id: crypto.randomUUID(),
+            set_number: s.set_number ?? sIdx + 1,
+            weight: s.weight ?? null,
+            reps: s.reps ?? null,
+            rpe: s.rpe ?? null,
+            is_completed: false,
+          })),
+        })),
+      };
+      targetWorkout = await persistWorkoutToBackend(token, newPayload, 'POST');
+    }
+
+    activeBackendWorkout = targetWorkout;
+    const mapped = mapBackendWorkoutToUpcoming(targetWorkout);
+    cachedUpcomingWorkout = mapped;
+
+    const logs: ActiveSetLog[] = [];
+    for (const ex of targetWorkout.workout_exercises ?? []) {
+      const exId = ex.id || ex.name;
+      for (const s of ex.workout_exercise_sets ?? []) {
+        logs.push({
+          exerciseId: exId,
+          setIndex: s.set_number,
+          reps: s.reps ?? 8,
+          weight: s.weight ? `${s.weight} kg` : 'BW',
+          completed: Boolean(s.is_completed),
+        });
+      }
+    }
+
+    activeSession = {
+      sessionId: targetWorkout.id,
+      workoutId: targetWorkout.id,
+      title: mapped.title,
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      status: 'in_progress',
+      logs,
+    };
+
+    const { data, source, error } = await fetchDashboard();
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Started workout "${mapped.title}" (${logs.length} total sets) in Volc backend.`,
+        },
+      ],
+      structuredContent: buildSnapshotPayload('upcoming', '1month', data, source, error, mapped),
+    };
+  }
+);
+
+registerAppTool(
+  server,
+  'toggle_set_complete',
+  {
+    title: 'Toggle Set Complete',
+    description: 'Marks a set in the active Volc workout session as completed or incomplete and saves to the backend.',
+    inputSchema: z.object({
+      exercise_id: z.string(),
+      set_index: z.number().int().positive(),
+    }),
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: VOLC_URI,
+      },
+    },
+  },
+  async (args) => {
+    const token = effectiveToken();
+    if (!activeSession || !activeBackendWorkout || !token) {
+      throw new Error('No active workout session. Call start_workout first.');
+    }
+
+    const target = activeSession.logs.find(
+      (l) => l.exerciseId === args.exercise_id && l.setIndex === args.set_index
+    );
+    if (target) {
+      target.completed = !target.completed;
+    }
+
+    // Mirror completion state into activeBackendWorkout and persist via PUT /workouts/{id}
+    for (const ex of activeBackendWorkout.workout_exercises ?? []) {
+      if ((ex.id || ex.name) === args.exercise_id) {
+        for (const s of ex.workout_exercise_sets ?? []) {
+          if (s.set_number === args.set_index && target) {
+            s.is_completed = target.completed;
+          }
+        }
+      }
+    }
+    activeBackendWorkout = await persistWorkoutToBackend(token, activeBackendWorkout, 'PUT');
+
+    const completedCount = activeSession.logs.filter((l) => l.completed).length;
+    const { data, source, error } = await fetchDashboard();
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Saved set ${args.set_index} for ${args.exercise_id} (${completedCount}/${activeSession.logs.length} sets complete).`,
+        },
+      ],
+      structuredContent: buildSnapshotPayload('upcoming', '1month', data, source, error),
+    };
+  }
+);
+
+registerAppTool(
+  server,
+  'complete_workout',
+  {
+    title: 'Complete Workout',
+    description: 'Finishes the active workout session, persists all completed sets to the Volc backend, and refreshes Progress.',
+    inputSchema: z.object({}),
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    _meta: {
+      ui: {
+        resourceUri: VOLC_URI,
+      },
+    },
+  },
+  async () => {
+    const token = effectiveToken();
+    if (!activeSession || !activeBackendWorkout || !token) {
+      throw new Error('No active workout session to complete.');
+    }
+
+    // If user clicked Finish without toggling individual sets, mark all sets complete
+    const anyCompleted = activeSession.logs.some((l) => l.completed);
+    if (!anyCompleted) {
+      for (const l of activeSession.logs) l.completed = true;
+    }
+    for (const ex of activeBackendWorkout.workout_exercises ?? []) {
+      for (const s of ex.workout_exercise_sets ?? []) {
+        const log = activeSession.logs.find(
+          (l) => l.exerciseId === (ex.id || ex.name) && l.setIndex === s.set_number
+        );
+        if (log) s.is_completed = log.completed;
+      }
+    }
+    await persistWorkoutToBackend(token, activeBackendWorkout, 'PUT');
+
+    activeSession.status = 'completed';
+    activeSession.completedAt = new Date().toISOString();
+    const completedSets = activeSession.logs.filter((l) => l.completed).length;
+
+    const { data, source, error } = await fetchDashboard();
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Completed "${activeSession.title}" (${completedSets} sets saved to Volc backend).`,
+        },
+      ],
+      structuredContent: buildSnapshotPayload('progress', '1week', data, source, error),
+    };
+  }
+);
+
+  return server;
+}
+
+function setCorsHeaders(res: http.ServerResponse) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, mcp-session-id, mcp-protocol-version'
+  );
+  res.setHeader('Access-Control-Expose-Headers', 'mcp-session-id');
+}
+
+async function readNodeBody(req: http.IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function nodeToWebRequest(req: http.IncomingMessage): Promise<Request> {
+  const host = req.headers.host || '127.0.0.1';
+  const url = `http://${host}${req.url || '/'}`;
+  const headers = new Headers();
+  for (const [key, val] of Object.entries(req.headers)) {
+    if (Array.isArray(val)) {
+      for (const v of val) headers.append(key, v);
+    } else if (val !== undefined) {
+      headers.set(key, val);
+    }
+  }
+  const method = req.method || 'GET';
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+  const body = hasBody ? await readNodeBody(req) : undefined;
+  return new Request(url, {
+    method,
+    headers,
+    body: body && body.length > 0 ? new Uint8Array(body) : undefined,
+  });
+}
+
+async function sendWebResponse(res: http.ServerResponse, webRes: Response) {
+  setCorsHeaders(res);
+  res.statusCode = webRes.status;
+  webRes.headers.forEach((value, key) => {
+    if (key.toLowerCase() !== 'transfer-encoding') {
+      res.setHeader(key, value);
+    }
+  });
+  if (!webRes.body) {
+    res.end();
+    return;
+  }
+  const reader = webRes.body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      res.write(value);
+    }
+  } finally {
+    res.end();
+  }
+}
+
+async function startHttpServer(port: number) {
+  const sessions = new Map<string, { transport: WebStandardStreamableHTTPServerTransport; supabaseToken?: string }>();
+  const bearerToken = process.env.MCP_BEARER_TOKEN || '';
+  const oauthEnabled = isOAuthEnabled();
+
+  const httpServer = http.createServer(async (req, res) => {
+    setCorsHeaders(res);
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    const rawPath = (req.url || '/').split('?')[0];
+    const reqPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+    if (reqPath === '/health' || reqPath === '/mcp/health' || reqPath === '/volc/mcp/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          service: 'volc-mcp',
+          oauth: oauthEnabled,
+          sessions: sessions.size,
+        })
+      );
+      return;
+    }
+
+    if (await handleOAuthRequest(req, res, readNodeBody)) {
+      return;
+    }
+
+    if (reqPath !== '/mcp' && reqPath !== '/volc/mcp' && reqPath !== '/') {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Not found' }));
+      return;
+    }
+
+    let userSupabaseToken: string | undefined;
+    if (oauthEnabled) {
+      const tokenSession = getTokenSession(req.headers.authorization);
+      if (!tokenSession) {
+        sendUnauthorized(res, req);
+        return;
+      }
+      userSupabaseToken = tokenSession.supabaseAccessToken;
+    } else if (bearerToken) {
+      const auth = req.headers.authorization || '';
+      if (auth !== `Bearer ${bearerToken}`) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Unauthorized' }));
+        return;
+      }
+    }
+
+    try {
+      const webReq = await nodeToWebRequest(req);
+      const sessionId = req.headers['mcp-session-id'];
+      const sid = Array.isArray(sessionId) ? sessionId[0] : sessionId;
+
+      if (sid && sessions.has(sid)) {
+        const entry = sessions.get(sid)!;
+        if (userSupabaseToken) {
+          entry.supabaseToken = userSupabaseToken;
+        }
+        const webRes = await entry.transport.handleRequest(webReq);
+        await sendWebResponse(res, webRes);
+        return;
+      }
+
+      if (sid && !sessions.has(sid)) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: 'Session not found' }, id: null }));
+        return;
+      }
+
+      const sessionEntry: { transport: WebStandardStreamableHTTPServerTransport; supabaseToken?: string } = {
+        transport: undefined as unknown as WebStandardStreamableHTTPServerTransport,
+        supabaseToken: userSupabaseToken,
+      };
+
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: () => crypto.randomUUID(),
+        onsessioninitialized: (newSid) => {
+          sessions.set(newSid, sessionEntry);
+        },
+        onsessionclosed: (closedSid) => {
+          sessions.delete(closedSid);
+        },
+      });
+      sessionEntry.transport = transport;
+
+      const mcpServer = createVolcMcpServer(() => sessionEntry.supabaseToken);
+      await mcpServer.connect(transport);
+      const webRes = await transport.handleRequest(webReq);
+      await sendWebResponse(res, webRes);
+    } catch (err) {
+      console.error('HTTP MCP request error:', err);
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Internal server error' }));
+      } else {
+        res.end();
+      }
+    }
+  });
+
+  httpServer.listen(port, '127.0.0.1', () => {
+    console.error(`Volc MCP Streamable HTTP server listening on http://127.0.0.1:${port}/mcp`);
+  });
+}
+
+async function main() {
+  const useHttp = process.argv.includes('--http') || process.env.MCP_TRANSPORT === 'http';
+  if (useHttp) {
+    const port = Number.parseInt(process.env.PORT || '8016', 10) || 8016;
+    await startHttpServer(port);
+    return;
+  }
+
+  const server = createVolcMcpServer();
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}
+
+main().catch((err) => {
+  console.error('Failed to start Volc MCP server:', err);
+  process.exit(1);
+});
