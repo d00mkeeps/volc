@@ -37,13 +37,13 @@ docker compose -f docker-compose.dev.yml up -d volc-backend-dev
 ### Step 2: Trigger the Cloud Preview Service
 As an autonomous agent, invoke the preview service via the Observer Operator API:
 ```bash
-curl -s -X POST http://127.0.0.1:8006/preview/start | jq .
+curl -s -X POST http://127.0.0.1:8007/preview/start | jq .
 ```
 This automatically:
-1. Spawns the ephemeral Cloudflare Quick Tunnel on Cano (`https://*.trycloudflare.com`).
-2. Starts Metro bundler proxying to the tunnel with Hermes bytecode support.
+1. Verifies the persistent Cloudflare Zero Trust tunnel (`https://volc-metro.mileshillary.com`).
+2. Ensures Metro bundler is running in Always-On mode (`VOLC_ALWAYS_ON=true`) with auto-recovering supervisor.
 3. Dispatches the interactive Telegram notification card directly to the user's iPhone (`@Airwavbot`) with `[ 📱 Open in Volc ]` and `[ 🛑 Stop Preview ]`.
-4. Sets an automatic 30-minute teardown watchdog.
+4. Keeps the session permanently active without inactivity timeouts.
 
 ### Step 3: Present Handoff to User
 Deliver a clean, clickable handoff message to the user:
@@ -57,6 +57,6 @@ Deliver a clean, clickable handoff message to the user:
 ### Step 4: Autonomous Teardown
 When testing is complete or the user signals they are done:
 ```bash
-curl -s -X POST http://127.0.0.1:8006/preview/stop
+curl -s -X POST http://127.0.0.1:8007/preview/stop
 ```
 *(The user can also tap `[ 🛑 Stop Preview ]` in Telegram at any time).*

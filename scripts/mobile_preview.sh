@@ -95,7 +95,7 @@ METRO_PID=$!
 # Build deep link
 ENCODED_CF_URL=$(python3 -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=''))" "${CF_URL}")
 DEEP_LINK="exp+volc://expo-development-client/?url=${ENCODED_CF_URL}"
-TRAMPOLINE_URL="https://volc.mileshillary.com/preview?url=${ENCODED_CF_URL}"
+TRAMPOLINE_URL="https://volc.uk/preview?url=${ENCODED_CF_URL}"
 
 # Wait for Metro to initialize
 sleep 5

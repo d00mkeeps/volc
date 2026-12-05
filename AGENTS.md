@@ -11,10 +11,10 @@ Welcome to the **Volc** codebase. This document outlines critical rules, convent
 - **Environments**:
   - **Dev Environment (`dev/`)**:
     - Backend runs in Docker container `volc-backend-dev` on port **`8102`**.
-    - Routed via Cloudflare / Caddy at `https://api.mileshillary.com/volc/dev` (WebSocket: `wss://api.mileshillary.com/volc/dev/llm`).
+    - Routed via Cloudflare / Caddy at `https://api.volc.uk/dev` (WebSocket: `wss://api.volc.uk/dev/llm`).
   - **Production Environment (`prod/`)**:
     - Backend runs in Docker container `supreme-octo-doodle-api` on port **`8002`**.
-    - Routed via Cloudflare / Caddy at `https://api.mileshillary.com/volc`.
+    - Routed via Cloudflare / Caddy at `https://api.volc.uk`.
     - **RULE**: Agents work strictly in `dev/`. Deploys to `prod/` are handled via GitHub Actions upon pushing to `origin/main`.
 
 ---
@@ -34,20 +34,20 @@ Welcome to the **Volc** codebase. This document outlines critical rules, convent
 1. **Trigger Preview Service**:
    Run:
    ```bash
-   curl -s -X POST http://127.0.0.1:8006/preview/start | jq .
+   curl -s -X POST http://127.0.0.1:8007/preview/start | jq .
    ```
-   *This contacts the persistent `volc-preview.service` daemon on Cano, binds Metro with Cloudflare Quick Tunnel, dispatches the Telegram card with action buttons to the user's iPhone (`@Airwavbot`), and activates the 30-minute watchdog.*
+   *This contacts the persistent `volc-preview.service` daemon on Cano (running in Always-On mode with `VOLC_ALWAYS_ON=true`), verifying Metro on `https://volc-metro.volc.uk` with an auto-recovering supervisor.*
 
 2. **Present Handoff to User**:
    Deliver a clean handoff message with the clickable URLs:
-   - **Safari Trampoline**: `https://volc.mileshillary.com/preview?url=<CF_TUNNEL_URL>`
+   - **Safari Trampoline**: `https://volc.uk/preview?url=<CF_TUNNEL_URL>`
    - **Deep Link**: `exp+volc://expo-development-client/?url=<CF_TUNNEL_URL>`
    - Inform the user: *"An interactive card was dispatched to your iPhone in Telegram (@Airwavbot). Tap **[ 📱 Open in Volc ]** to view live with sub-second hot reloading."*
 
 3. **Autonomous Teardown**:
    When testing is complete or the user signals they are done:
    ```bash
-   curl -s -X POST http://127.0.0.1:8006/preview/stop
+   curl -s -X POST http://127.0.0.1:8007/preview/stop
    ```
    *(The user can also tap `[ 🛑 Stop Preview ]` in Telegram or type `/preview stop` at any time).*
 

@@ -36,7 +36,8 @@ METRO_PORT = 8081
 DEV_BACKEND_URL = "http://127.0.0.1:8102/health"
 
 DEFAULT_TIMEOUT_MINUTES = 60
-DEFAULT_PREVIEW_URL = os.getenv("VOLC_PREVIEW_URL", "https://volc-metro.mileshillary.com")
+DEFAULT_PREVIEW_URL = os.getenv("VOLC_PREVIEW_URL", "https://volc-metro.volc.uk")
+ALWAYS_ON = os.getenv("VOLC_ALWAYS_ON", "true").lower() in ("true", "1", "yes")
 
 
 def push_agent_inbox_error(
@@ -68,8 +69,9 @@ def push_agent_inbox_error(
 
 
 class PreviewManager:
-    def __init__(self):
+    def __init__(self, always_on: bool = ALWAYS_ON):
         self.lock = Lock()
+        self.is_always_on = always_on
         self.is_running = False
         self.cf_proc: subprocess.Popen | None = None
         self.metro_proc: subprocess.Popen | None = None
@@ -79,13 +81,15 @@ class PreviewManager:
         self.trampoline_url: str | None = None
         self.started_at: datetime | None = None
         self.expires_at: datetime | None = None
-        self.timeout_minutes: int = DEFAULT_TIMEOUT_MINUTES
+        self.timeout_minutes: int = 0 if always_on else DEFAULT_TIMEOUT_MINUTES
         self.last_activity: float = 0.0
         self.watchdog_thread: Thread | None = None
         self.stop_watchdog_flag = False
+        self.restart_count: int = 0
+        self.last_restart_time: float = 0.0
 
-    def _cleanup_processes(self):
-        """Forcefully clean up Metro, Cloudflare, and port 8081."""
+    def _cleanup_metro(self):
+        """Clean up existing Metro process and port 8081."""
         if self.metro_proc:
             try:
                 self.metro_proc.terminate()
@@ -96,6 +100,15 @@ class PreviewManager:
                 except Exception:
                     pass
             self.metro_proc = None
+
+        try:
+            subprocess.run(["fuser", "-k", f"{METRO_PORT}/tcp"], capture_output=True, timeout=5)
+        except Exception:
+            pass
+
+    def _cleanup_processes(self):
+        """Forcefully clean up Metro, Cloudflare, and port 8081."""
+        self._cleanup_metro()
 
         if self.cf_proc:
             try:
@@ -109,10 +122,37 @@ class PreviewManager:
             self.cf_proc = None
 
         try:
-            subprocess.run(["fuser", "-k", f"{METRO_PORT}/tcp"], capture_output=True, timeout=5)
             subprocess.run(["pkill", "-f", f"cloudflared.*{METRO_PORT}"], capture_output=True, timeout=5)
         except Exception:
             pass
+
+    def _spawn_metro(self):
+        """Spawns Metro Bundler with the configured packager proxy."""
+        self._cleanup_metro()
+        self._check_dev_backend()
+
+        metro_env = os.environ.copy()
+        if self.cf_url:
+            metro_env["EXPO_PACKAGER_PROXY_URL"] = self.cf_url
+
+        metro_cmd = ["npx", "expo", "start", "--dev-client", "--localhost"]
+        log.info("Spawning Metro Bundler with EXPO_PACKAGER_PROXY_URL=%s", self.cf_url)
+        self.metro_proc = subprocess.Popen(
+            metro_cmd,
+            cwd=str(PROJECT_ROOT),
+            env=metro_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+
+        self.metro_log_thread = Thread(
+            target=self._metro_log_watcher,
+            args=(self.metro_proc,),
+            daemon=True,
+        )
+        self.metro_log_thread.start()
 
     def _has_network_activity(self) -> bool:
         """Check if there are active TCP connections to Metro port 8081."""
@@ -135,32 +175,60 @@ class PreviewManager:
         with self.lock:
             if self.is_running:
                 self.last_activity = time.time()
-                self.expires_at = datetime.now(timezone.utc) + timedelta(minutes=self.timeout_minutes)
-                log.info("Preview activity touched. New expiration: %s", self.expires_at.isoformat())
+                if not self.is_always_on and self.timeout_minutes > 0:
+                    self.expires_at = datetime.now(timezone.utc) + timedelta(minutes=self.timeout_minutes)
+                    log.info("Preview activity touched. New expiration: %s", self.expires_at.isoformat())
 
     def _watchdog_loop(self):
-        """Monitors session for inactivity and spins down after timeout_minutes of idle time."""
-        log.info("Watchdog supervisor running (inactivity timeout=%dm)...", self.timeout_minutes)
+        """Monitors session for process health (always-on) or inactivity timeout."""
+        log.info("Watchdog supervisor running (always_on=%s, timeout=%dm)...", self.is_always_on, self.timeout_minutes)
         while not self.stop_watchdog_flag:
-            time.sleep(15)
+            time.sleep(10)
             if self.stop_watchdog_flag:
                 break
 
             should_expire = False
             with self.lock:
                 if not self.is_running:
-                    break
+                    continue
 
-                # If active connections exist on port 8081, keep session alive
+                if self.is_always_on:
+                    # Health check Metro process and auto-recover
+                    if self.metro_proc and self.metro_proc.poll() is not None:
+                        exit_code = self.metro_proc.returncode
+                        now = time.time()
+                        if now - self.last_restart_time < 60:
+                            self.restart_count += 1
+                        else:
+                            self.restart_count = 1
+                        self.last_restart_time = now
+
+                        if self.restart_count > 5:
+                            log.error("Metro crashing repeatedly (>5 times in 60s). Pausing auto-restart for 30s.")
+                            push_agent_inbox_error(
+                                title="Metro Crash Loop Detected",
+                                message=f"Metro has crashed {self.restart_count} times in the last minute (last exit code: {exit_code}).",
+                                source="preview-daemon",
+                                level="critical",
+                            )
+                            time.sleep(30)
+                            self.restart_count = 0
+
+                        log.warning("Metro process unexpectedly exited (code %s). Auto-recovering...", exit_code)
+                        self._spawn_metro()
+                    continue
+
+                # Normal inactivity timeout mode:
                 if self._has_network_activity():
                     self.last_activity = time.time()
-                    self.expires_at = datetime.now(timezone.utc) + timedelta(minutes=self.timeout_minutes)
+                    if self.timeout_minutes > 0:
+                        self.expires_at = datetime.now(timezone.utc) + timedelta(minutes=self.timeout_minutes)
 
                 idle_seconds = time.time() - self.last_activity
-                if idle_seconds >= self.timeout_minutes * 60:
+                if self.timeout_minutes > 0 and idle_seconds >= self.timeout_minutes * 60:
                     should_expire = True
 
-            if should_expire:
+            if not self.is_always_on and should_expire:
                 log.info("Inactivity timeout reached (%dm idle). Automatically spinning down preview.", self.timeout_minutes)
                 self.stop(reason=f"Auto-closed after {self.timeout_minutes} minutes of inactivity.")
                 break
@@ -189,23 +257,34 @@ class PreviewManager:
                 log.error("Failed to start volc-backend-dev: %s", ex)
         return False
 
-    def start(self, timeout_minutes: int = DEFAULT_TIMEOUT_MINUTES) -> dict:
+    def start(self, timeout_minutes: int | None = None, always_on: bool | None = None) -> dict:
         with self.lock:
-            if self.is_running and self.deep_link:
-                # Update timeout if specified
+            if always_on is not None:
+                self.is_always_on = always_on
+            elif self.is_always_on:
+                timeout_minutes = 0
+
+            if timeout_minutes is not None:
                 self.timeout_minutes = timeout_minutes
-                self.last_activity = time.time()
-                self.expires_at = datetime.now(timezone.utc) + timedelta(minutes=timeout_minutes)
+
+            if self.is_running and self.deep_link:
+                if not self.is_always_on and self.timeout_minutes > 0:
+                    self.last_activity = time.time()
+                    self.expires_at = datetime.now(timezone.utc) + timedelta(minutes=self.timeout_minutes)
+                else:
+                    self.expires_at = None
+
                 return {
                     "ok": True,
                     "status": "already_running",
+                    "always_on": self.is_always_on,
                     "tunnel_url": self.cf_url,
                     "deep_link": self.deep_link,
                     "trampoline_url": self.trampoline_url,
                     "expires_at": self.expires_at.isoformat() if self.expires_at else None,
                 }
 
-            log.info("Starting Volc Mobile Dev Preview session (inactivity timeout=%dm)...", timeout_minutes)
+            log.info("Starting Volc Mobile Dev Preview session (always_on=%s, timeout=%dm)...", self.is_always_on, self.timeout_minutes)
             self._cleanup_processes()
             self._check_dev_backend()
 
@@ -250,53 +329,37 @@ class PreviewManager:
             self.cf_url = cf_url
 
             # 2. Start Metro with proxy env
-            metro_env = os.environ.copy()
-            metro_env["EXPO_PACKAGER_PROXY_URL"] = cf_url
-
-            metro_cmd = ["npx", "expo", "start", "--dev-client", "--localhost"]
-            log.info("Spawning Metro Bundler with EXPO_PACKAGER_PROXY_URL=%s", cf_url)
-            self.metro_proc = subprocess.Popen(
-                metro_cmd,
-                cwd=str(PROJECT_ROOT),
-                env=metro_env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-            )
-
-            # Start real-time Metro log watcher & Agent Inbox forwarder
-            self.metro_log_thread = Thread(
-                target=self._metro_log_watcher,
-                args=(self.metro_proc,),
-                daemon=True,
-            )
-            self.metro_log_thread.start()
+            self._spawn_metro()
 
             # Construct URLs
             encoded_cf = urllib.parse.quote(cf_url, safe="")
             self.deep_link = f"exp+volc://expo-development-client/?url={encoded_cf}"
-            self.trampoline_url = f"https://volc.mileshillary.com/preview?url={encoded_cf}"
+            self.trampoline_url = f"https://volc.uk/preview?url={encoded_cf}"
 
             now = datetime.now(timezone.utc)
             self.started_at = now
-            self.timeout_minutes = timeout_minutes
             self.last_activity = time.time()
-            self.expires_at = now + timedelta(minutes=timeout_minutes)
+            if self.is_always_on or self.timeout_minutes == 0:
+                self.expires_at = None
+            else:
+                self.expires_at = now + timedelta(minutes=self.timeout_minutes)
+
             self.is_running = True
             self.stop_watchdog_flag = False
 
             # Spawn watchdog supervisor thread
-            self.watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
-            self.watchdog_thread.start()
+            if self.watchdog_thread is None or not self.watchdog_thread.is_alive():
+                self.watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
+                self.watchdog_thread.start()
 
             return {
                 "ok": True,
                 "status": "started",
+                "always_on": self.is_always_on,
                 "tunnel_url": self.cf_url,
                 "deep_link": self.deep_link,
                 "trampoline_url": self.trampoline_url,
-                "expires_at": self.expires_at.isoformat(),
+                "expires_at": self.expires_at.isoformat() if self.expires_at else None,
             }
 
     def _flush_error(self, title: str, lines: list[str]):
@@ -391,18 +454,21 @@ class PreviewManager:
             # Check if processes are actually alive
             if self.is_running:
                 if self.metro_proc and self.metro_proc.poll() is not None:
-                    log.warning("Metro process unexpectedly exited with code %s", self.metro_proc.returncode)
-                    self.is_running = False
+                    if not self.is_always_on:
+                        log.warning("Metro process unexpectedly exited with code %s", self.metro_proc.returncode)
+                        self.is_running = False
                 elif self.cf_proc and self.cf_proc.poll() is not None:
-                    log.warning("Cloudflare tunnel process unexpectedly exited with code %s", self.cf_proc.returncode)
-                    self.is_running = False
+                    if not self.is_always_on:
+                        log.warning("Cloudflare tunnel process unexpectedly exited with code %s", self.cf_proc.returncode)
+                        self.is_running = False
 
-            remaining_sec = 0
-            if self.is_running and self.expires_at:
+            remaining_sec = None
+            if self.is_running and self.expires_at and not self.is_always_on:
                 remaining_sec = max(0, int((self.expires_at - datetime.now(timezone.utc)).total_seconds()))
 
             return {
                 "active": self.is_running,
+                "always_on": self.is_always_on,
                 "project": "volc",
                 "tunnel_url": self.cf_url,
                 "deep_link": self.deep_link,
@@ -410,7 +476,7 @@ class PreviewManager:
                 "started_at": self.started_at.isoformat() if self.started_at else None,
                 "expires_at": self.expires_at.isoformat() if self.expires_at else None,
                 "remaining_seconds": remaining_sec,
-                "timeout_minutes": self.timeout_minutes,
+                "timeout_minutes": 0 if self.is_always_on else self.timeout_minutes,
             }
 
 
@@ -476,8 +542,13 @@ class DaemonRequestHandler(BaseHTTPRequestHandler):
             body = {}
 
         if parsed.path in ("/start", "/preview/start"):
-            timeout = int(body.get("timeout_minutes", DEFAULT_TIMEOUT_MINUTES))
-            res = manager.start(timeout_minutes=timeout)
+            always_on_req = body.get("always_on")
+            if always_on_req is not None:
+                always_on_flag = bool(always_on_req)
+            else:
+                always_on_flag = manager.is_always_on
+            timeout = int(body.get("timeout_minutes", 0 if always_on_flag else DEFAULT_TIMEOUT_MINUTES))
+            res = manager.start(timeout_minutes=timeout, always_on=always_on_flag)
             status_code = 200 if res.get("ok") else 500
             self._send_json(res, status=status_code)
         elif parsed.path in ("/touch", "/activity", "/heartbeat", "/preview/touch"):
@@ -507,8 +578,15 @@ class DaemonRequestHandler(BaseHTTPRequestHandler):
 
 
 def run_daemon():
+    if ALWAYS_ON:
+        log.info("Always-On mode enabled by default (VOLC_ALWAYS_ON=true). Launching Metro immediately on boot...")
+        try:
+            manager.start(always_on=True)
+        except Exception as e:
+            log.error("Failed to autostart Metro bundler: %s", e)
+
     server = HTTPServer(("0.0.0.0", HOST_PORT), DaemonRequestHandler)
-    log.info("Volc Mobile Preview Cloud Daemon listening on http://0.0.0.0:%d", HOST_PORT)
+    log.info("Volc Mobile Preview Cloud Daemon listening on http://0.0.0.0:%d (always_on=%s)", HOST_PORT, ALWAYS_ON)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
