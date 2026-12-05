@@ -619,8 +619,12 @@ server.registerTool(
       throw new Error('No workout found to start.');
     }
 
-    // If starting from a template or already-completed workout, create a fresh workout row in backend (POST /workouts)
+    // Reuse baseWorkout only if it was created today and still has incomplete sets;
+    // otherwise start a fresh workout dated today so historical workouts aren't overwritten.
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const isFromToday = typeof baseWorkout.created_at === 'string' && baseWorkout.created_at.startsWith(todayPrefix);
     const hasIncomplete =
+      isFromToday &&
       !baseWorkout.is_template &&
       (baseWorkout.workout_exercises ?? []).some((ex) =>
         (ex.workout_exercise_sets ?? []).some((s) => s.is_completed !== true)

@@ -241,6 +241,17 @@ function VolcMcpApp() {
   const [userName, setUserName] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; kind: 'success' | 'error' } | null>(null);
+
+  const showToast = useCallback((message: string, kind: 'success' | 'error' = 'success') => {
+    setToast({ message, kind });
+  }, []);
+
+  React.useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(id);
+  }, [toast]);
 
   const applyPayload = useCallback((payload: VolcPayload | undefined) => {
     if (!payload) return;
@@ -279,6 +290,12 @@ function VolcMcpApp() {
       setActionError(null);
       try {
         const res = await app.callServerTool({ name, arguments: args });
+        if (res.isError) {
+          const textBlock = Array.isArray(res.content)
+            ? res.content.find((c): c is { type: 'text'; text: string } => c.type === 'text' && typeof c.text === 'string')
+            : undefined;
+          throw new Error(textBlock?.text || `Tool ${name} failed`);
+        }
         const payload = res.structuredContent as VolcPayload | undefined;
         applyPayload(
           payload
@@ -392,16 +409,19 @@ function VolcMcpApp() {
       });
     }
     setActiveTab('progress');
+    const doneCount = completedSetsPayload.filter((s) => s.completed).length;
+    showToast(`Workout uploaded (${doneCount} sets)`, 'success');
     try {
       await callToolAndSync(
         'complete_workout',
         { completed_sets: completedSetsPayload },
-        `User finished Volc workout "${session?.title ?? upcoming?.title ?? 'Workout'}" (${completedSetsPayload.filter((s) => s.completed).length}/${completedSetsPayload.length} sets completed). Ask how it went and offer to log any notes or weight fluctuations.`,
+        `User finished Volc workout "${session?.title ?? upcoming?.title ?? 'Workout'}" (${doneCount}/${completedSetsPayload.length} sets completed). Ask how it went and offer to log any notes or weight fluctuations.`,
         { preserveTab: 'progress', preserveTimeframe: timeframe }
       );
-    } catch {
+    } catch (err) {
       setSession(prevSession);
       setActiveTab(prevTab);
+      showToast(err instanceof Error ? err.message : 'Failed to upload workout', 'error');
     }
   };
 
@@ -693,6 +713,17 @@ function VolcMcpApp() {
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          className={`volc-toast ${toast.kind}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="volc-toast-dot" aria-hidden="true" />
+          <span>{toast.message}</span>
         </div>
       )}
     </div>
