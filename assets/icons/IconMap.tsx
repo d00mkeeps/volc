@@ -166,6 +166,7 @@ export const AppIcon = ({
   const theme = useTheme();
   const colorScheme = useColorScheme();
   const resolvedColor = resolveColor(color, theme, colorScheme);
+  const { style, ...restProps } = props as any;
 
   // iOS: Use SF Symbols when available
   if (Platform.OS === "ios") {
@@ -176,7 +177,8 @@ export const AppIcon = ({
           name={sfSymbol}
           size={size}
           color={resolvedColor}
-          {...(props as any)}
+          style={[{ width: size, height: size }, style]}
+          {...restProps}
         />
       );
     }
@@ -185,6 +187,12 @@ export const AppIcon = ({
   // Android or fallback: Use Ionicons
   const ionIconName = ioniconsMapping[name];
   return (
-    <Ionicons name={ionIconName} size={size} color={resolvedColor} {...props} />
+    <Ionicons
+      name={ionIconName}
+      size={size}
+      color={resolvedColor}
+      style={[{ width: size, height: size }, style]}
+      {...restProps}
+    />
   );
 };

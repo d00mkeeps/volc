@@ -48,10 +48,14 @@ export class StagingService {
       status?: StagedWorkoutStatus;
       parsed_workout?: ParsedWorkoutData;
     }
-  ): Promise<StagedWorkout> {
+  ): Promise<StagedWorkout | null> {
     try {
       return await apiPatch<StagedWorkout>(`${this.BASE_ENDPOINT}/${id}`, updates, { timeout: 15000 });
     } catch (error) {
+      if (updates.status === "discarded") {
+        console.warn(`[StagingService] Warning updating staged workout ${id} to discarded:`, error);
+        return null;
+      }
       console.error(`[StagingService] Error updating staged workout ${id}:`, error);
       throw error;
     }

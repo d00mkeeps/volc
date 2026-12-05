@@ -4,12 +4,34 @@ import logging
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List
 
+import json
+from pathlib import Path
+
 from app.services.db.base_service import BaseDBService
 
 logger = logging.getLogger(__name__)
 
-# In-memory store fallback in case table hasn't been migrated in Supabase yet
-_memory_staged_workouts: Dict[str, Dict[str, Any]] = {}
+CACHE_FILE = Path("/app/.staged_workouts_cache.json")
+
+
+def _load_cache() -> Dict[str, Dict[str, Any]]:
+    try:
+        if CACHE_FILE.exists():
+            return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+    except Exception as e:
+        logger.warning(f"Failed to read staged workouts cache: {e}")
+    return {}
+
+
+def _save_cache(data: Dict[str, Dict[str, Any]]) -> None:
+    try:
+        CACHE_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except Exception as e:
+        logger.warning(f"Failed to save staged workouts cache: {e}")
+
+
+# Persistent file-backed store fallback in case table hasn't been migrated in Supabase yet
+_memory_staged_workouts: Dict[str, Dict[str, Any]] = _load_cache()
 
 
 class StagingService(BaseDBService):
@@ -56,6 +78,7 @@ class StagingService(BaseDBService):
 
         # Fallback to in-memory store
         _memory_staged_workouts[record_id] = row_data
+        _save_cache(_memory_staged_workouts)
         return row_data
 
     async def get_staged_workout(
@@ -118,7 +141,21 @@ class StagingService(BaseDBService):
         # Fallback memory store update
         if stage_id in _memory_staged_workouts:
             _memory_staged_workouts[stage_id].update(updates)
+            _save_cache(_memory_staged_workouts)
             return _memory_staged_workouts[stage_id]
+
+        # Graceful handling for orphan / post-reboot records being discarded or confirmed
+        if status in ("discarded", "confirmed"):
+            record = {
+                "id": stage_id,
+                "status": status,
+                "parsed_workout": parsed_workout or {},
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "updated_at": updates["updated_at"],
+            }
+            _memory_staged_workouts[stage_id] = record
+            _save_cache(_memory_staged_workouts)
+            return record
 
         return None
 

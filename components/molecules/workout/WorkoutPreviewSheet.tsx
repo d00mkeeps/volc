@@ -220,10 +220,28 @@ export default function WorkoutPreviewSheet({
 
   // Render full workout details
   const renderFullWorkout = (workout: CompleteWorkout) => {
-    const formatDuration = (duration: string) => {
-      if (!duration) return null;
-      const parts = duration.split(":");
-      if (parts.length !== 3) return duration;
+    const formatDuration = (duration: string | number | null | undefined) => {
+      if (duration === null || duration === undefined || duration === "") return null;
+      if (typeof duration === "number") {
+        const hours = Math.floor(duration / 3600);
+        const minutes = Math.floor((duration % 3600) / 60);
+        const seconds = Math.floor(duration % 60);
+        if (hours === 0 && minutes === 0) return `${seconds}s`;
+        if (hours === 0) return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+        return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+      }
+      const strVal = String(duration);
+      if (!strVal.includes(":") && !isNaN(Number(strVal))) {
+        const num = Number(strVal);
+        const hours = Math.floor(num / 3600);
+        const minutes = Math.floor((num % 3600) / 60);
+        const seconds = Math.floor(num % 60);
+        if (hours === 0 && minutes === 0) return `${seconds}s`;
+        if (hours === 0) return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+        return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+      }
+      const parts = strVal.split(":");
+      if (parts.length !== 3) return strVal;
       const hours = parseInt(parts[0]);
       const minutes = parseInt(parts[1]);
       const seconds = parseInt(parts[2]);

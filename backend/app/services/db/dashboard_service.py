@@ -1,6 +1,6 @@
 from app.services.db.base_service import BaseDBService
 from app.services.db.workout_service import WorkoutService
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Tuple
 import logging
 from datetime import datetime, timedelta, timezone  # Add timezone import
 
@@ -22,24 +22,34 @@ class DashboardService(BaseDBService):
         "forearms": "Arms",
         # Shoulders
         "shoulders": "Shoulders",
+        "rear_delts": "Shoulders",
+        "rear delts": "Shoulders",
         # Back
         "back": "Back",
         "lats": "Back",
         "traps": "Back",
         "lower_back": "Back",
         "lower back": "Back",
+        "upper_back": "Back",
+        "upper back": "Back",
+        "neck": "Back",
         # Legs
         "quadriceps": "Legs",
         "hamstrings": "Legs",
         "glutes": "Legs",
         "abductors": "Legs",
         "adductors": "Legs",
+        "calves": "Legs",
         # Core
         "abs": "Core",
+        "core": "Core",
         "obliques": "Core",
         "hip_flexors": "Core",
+        "hip flexors": "Core",
         # Cardio
+        "cardiovascular_system": "Cardio",
         "cardiovascular system": "Cardio",
+        "cardio": "Cardio",
     }
 
     def __init__(self):
@@ -172,13 +182,13 @@ class DashboardService(BaseDBService):
             "consistency": self._calculate_consistency(timeframe_workouts, days),
         }
 
-    def _get_all_exercise_definitions(self) -> Dict[str, List[str]]:
-        """Get all exercise definitions in one query and cache primary muscles"""
+    def _get_all_exercise_definitions(self) -> Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
+        """Get all exercise definitions in one query and cache primary muscles by id and name/alias"""
         try:
             admin_client = self.get_admin_client()
             result = (
                 admin_client.table("exercise_definitions")
-                .select("id, primary_muscles")
+                .select("id, standard_name, aliases, primary_muscles")
                 .execute()
             )
 
@@ -186,46 +196,61 @@ class DashboardService(BaseDBService):
                 logger.warning(
                     f"Error batch fetching definitions: {result.error.message}"
                 )
-                return {}
+                return {}, {}
 
-            # Return mapping: {definition_id: [primary_muscles]}
             definitions_map = {}
+            name_map = {}
             for row in result.data or []:
                 definition_id = row.get("id")
                 primary_muscles = row.get("primary_muscles", [])
+                muscles_list = primary_muscles if isinstance(primary_muscles, list) else []
                 if definition_id:
-                    definitions_map[definition_id] = (
-                        primary_muscles if isinstance(primary_muscles, list) else []
-                    )
+                    definitions_map[definition_id] = muscles_list
 
-            logger.info(f"Cached {len(definitions_map)} exercise definitions")
-            return definitions_map
+                std_name = (row.get("standard_name") or "").lower().strip()
+                if std_name:
+                    name_map[std_name] = muscles_list
+                for alias in (row.get("aliases") or []):
+                    if alias:
+                        name_map[alias.lower().strip()] = muscles_list
+
+            logger.info(f"Cached {len(definitions_map)} exercise definitions ({len(name_map)} name aliases)")
+            return definitions_map, name_map
 
         except Exception as e:
             logger.warning(f"Could not batch fetch definitions: {str(e)}")
-            return {}
+            return {}, {}
 
     def _calculate_muscle_balance(self, workouts: List[Dict]) -> List[Dict[str, Any]]:
         """Calculate muscle group balance from workouts"""
         muscle_sets = {}
 
         # Batch fetch all exercise definitions once
-        exercise_definitions = self._get_all_exercise_definitions()
+        definitions_map, name_map = self._get_all_exercise_definitions()
 
         for workout in workouts:
             for exercise in workout.get("workout_exercises", []):
                 definition_id = exercise.get("definition_id")
-                if not definition_id:
-                    continue
+                primary_muscles = []
+                if definition_id:
+                    primary_muscles = definitions_map.get(definition_id, [])
 
-                primary_muscles = exercise_definitions.get(definition_id, [])
+                # Fallback to name resolution if definition_id was missing
+                if not primary_muscles and exercise.get("name"):
+                    ex_name = exercise.get("name", "").lower().strip().rstrip(")")
+                    primary_muscles = name_map.get(ex_name, [])
+                    if not primary_muscles:
+                        # Direct keyword fallback for running / cardio
+                        if any(k in ex_name for k in ["run", "jog", "treadmill", "cardio", "sprint"]):
+                            primary_muscles = ["cardiovascular_system"]
+
                 set_count = len(exercise.get("workout_exercise_sets", []))
 
-                # Calculate distance for cardio
+                # Calculate distance for cardio (guarding against meters >= 500)
                 total_distance = sum(
-                    s.get("distance", 0)
+                    (float(s.get("distance") or 0) / 1000.0 if float(s.get("distance") or 0) >= 500 else float(s.get("distance") or 0))
                     for s in exercise.get("workout_exercise_sets", [])
-                    if s.get("distance")
+                    if s.get("distance") is not None
                 )
 
                 for muscle in primary_muscles:
@@ -234,9 +259,10 @@ class DashboardService(BaseDBService):
                         if muscle_group not in muscle_sets:
                             muscle_sets[muscle_group] = 0
 
-                        # Remove 0.75x penalty - give full count to compound exercises
+                        # For Cardio, use total distance in km if logged, otherwise set_count
                         if muscle_group == "Cardio":
-                            muscle_sets[muscle_group] += total_distance
+                            cardio_val = total_distance if total_distance > 0 else set_count
+                            muscle_sets[muscle_group] += cardio_val
                         else:
                             muscle_sets[muscle_group] += set_count  # ✅ Full count
 
@@ -280,8 +306,17 @@ class DashboardService(BaseDBService):
         }
 
     def _map_muscle_to_group(self, muscle: str) -> str:
-        """Map muscle to group using static mapping"""
-        return self.MUSCLE_MAPPING.get(muscle.lower(), "Other")
+        """Map muscle to group using static mapping with underscore/space normalization"""
+        if not muscle:
+            return "Other"
+        m_lower = muscle.lower().strip()
+        if m_lower in self.MUSCLE_MAPPING:
+            return self.MUSCLE_MAPPING[m_lower]
+        m_normalized = m_lower.replace("_", " ")
+        if m_normalized in self.MUSCLE_MAPPING:
+            return self.MUSCLE_MAPPING[m_normalized]
+        m_underscored = m_lower.replace(" ", "_")
+        return self.MUSCLE_MAPPING.get(m_underscored, "Other")
 
     def _calculate_current_streak(self, workout_dates: set) -> int:
         """Calculate current workout streak"""
