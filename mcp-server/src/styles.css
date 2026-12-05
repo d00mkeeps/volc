@@ -48,8 +48,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
   overflow: hidden;
 }
 
@@ -153,7 +151,6 @@ body {
   .volc-shell {
     padding: 8px;
     gap: 10px;
-    border-radius: 10px;
   }
   .volc-header {
     grid-template-columns: auto auto;
