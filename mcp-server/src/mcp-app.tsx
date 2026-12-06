@@ -377,8 +377,8 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
     <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
       <svg
         width="100%"
-        viewBox={`-42 -14 ${size + 84} ${size + 28}`}
-        style={{ width: '100%', height: 'auto', maxWidth: size + 84, display: 'block' }}
+        viewBox={`-42 -42 ${size + 84} ${size + 84}`}
+        style={{ width: '70%', maxWidth: '70%', aspectRatio: '1 / 1', height: 'auto', display: 'block', margin: '0 auto' }}
       >
       {levels.map((lvl) => {
         const ring = Array.from({ length: count }, (_, idx) => {
