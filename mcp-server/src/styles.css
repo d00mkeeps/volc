@@ -599,9 +599,8 @@ body {
 .volc-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  padding: 10px 0;
+  padding: 4px 0 10px;
 }
 
 .volc-kpi-card {
