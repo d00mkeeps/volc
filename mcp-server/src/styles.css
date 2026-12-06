@@ -557,6 +557,86 @@ body {
   text-align: right;
 }
 
+/* Set Boxes (always visible with rep range inside) */
+.volc-set-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.volc-set-box {
+  position: relative;
+  appearance: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 46px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.1s ease;
+}
+
+.volc-set-box.interactive {
+  cursor: pointer;
+}
+
+.volc-set-box.interactive:hover {
+  border-color: var(--text-muted);
+}
+
+.volc-set-box.interactive:active {
+  transform: scale(0.95);
+}
+
+.volc-set-box-num {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  line-height: 1;
+}
+
+.volc-set-box-reps {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.volc-set-box.done {
+  background: rgba(48, 209, 88, 0.14);
+  border-color: rgba(48, 209, 88, 0.5);
+}
+
+.volc-set-box.done .volc-set-box-num,
+.volc-set-box.done .volc-set-box-reps {
+  color: var(--green);
+}
+
+.volc-set-box.done.burst {
+  animation: volcChipPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 6px rgba(48, 209, 88, 0.2);
+}
+
+.volc-set-box.done.burst::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 8px;
+  border: 1px solid var(--green);
+  pointer-events: none;
+  animation: volcGreenBurst 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Active Workout Set Chips */
 .volc-set-chips-wrap {
   display: grid;

@@ -57,6 +57,12 @@ export interface AllTimeframeData {
   lastUpdated: string;
 }
 
+export interface ScheduledSetDetail {
+  setNumber: number;
+  repsLabel: string;
+  weightLabel: string;
+}
+
 export interface ScheduledExercise {
   id: string;
   name: string;
@@ -68,6 +74,7 @@ export interface ScheduledExercise {
   repRange: string;
   targetWeight: string;
   restSeconds: number;
+  setDetails?: ScheduledSetDetail[];
 }
 
 export interface UpcomingWorkout {
@@ -325,6 +332,21 @@ function mapBackendWorkoutToUpcoming(
       const targetWeight = weights.length ? `${weights[0]} kg` : 'BW';
 
       const meta = resolveExerciseMeta(ex, defs);
+      const setDetails: ScheduledSetDetail[] =
+        setsArr.length > 0
+          ? setsArr
+              .slice()
+              .sort((a, b) => (a.set_number ?? 0) - (b.set_number ?? 0))
+              .map((s, sIdx) => ({
+                setNumber: s.set_number ?? sIdx + 1,
+                repsLabel: typeof s.reps === 'number' && s.reps > 0 ? `${s.reps}` : repRange,
+                weightLabel: typeof s.weight === 'number' && s.weight > 0 ? `${s.weight} kg` : 'BW',
+              }))
+          : Array.from({ length: Math.max(1, setsArr.length) }, (_, sIdx) => ({
+              setNumber: sIdx + 1,
+              repsLabel: repRange,
+              weightLabel: targetWeight,
+            }));
       return {
         id: ex.id || `ex_${idx}`,
         name: ex.name,
@@ -336,6 +358,7 @@ function mapBackendWorkoutToUpcoming(
         repRange,
         targetWeight,
         restSeconds: 90,
+        setDetails,
       };
     });
 

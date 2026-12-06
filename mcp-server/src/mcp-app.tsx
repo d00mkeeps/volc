@@ -38,6 +38,12 @@ interface AllTimeframeData {
   lastUpdated: string;
 }
 
+interface ScheduledSetDetail {
+  setNumber: number;
+  repsLabel: string;
+  weightLabel: string;
+}
+
 interface ScheduledExercise {
   id: string;
   name: string;
@@ -49,6 +55,7 @@ interface ScheduledExercise {
   repRange: string;
   targetWeight: string;
   restSeconds: number;
+  setDetails?: ScheduledSetDetail[];
 }
 
 interface UpcomingWorkout {
@@ -994,7 +1001,7 @@ function VolcMcpApp() {
                   className="volc-btn-primary volc-btn-full"
                   onClick={handleStartWorkout}
                 >
-                  Start Workout
+                  Start
                 </button>
               ) : (
                 <button
@@ -1024,9 +1031,17 @@ function VolcMcpApp() {
           <div className="volc-exercise-list">
             {upcoming.exercises.map((ex) => {
               const exLogs = activeLogsByExercise.get(ex.id) ?? [];
+              const boxes =
+                ex.setDetails && ex.setDetails.length > 0
+                  ? ex.setDetails
+                  : Array.from({ length: Math.max(1, ex.sets) }, (_, i) => ({
+                      setNumber: i + 1,
+                      repsLabel: ex.repRange,
+                      weightLabel: ex.targetWeight,
+                    }));
               return (
                 <div key={ex.id} className="volc-exercise-row">
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <button
                       type="button"
                       className="volc-exercise-name-btn"
@@ -1051,24 +1066,34 @@ function VolcMcpApp() {
                         <span className="volc-exercise-desc-text">{ex.description}</span>
                       </button>
                     )}
-                    <div className={`volc-set-chips-wrap${isSessionActive && exLogs.length > 0 ? ' open' : ''}`}>
-                      <div className="volc-set-chips-inner">
-                        <div className="volc-set-chips">
-                          {exLogs.map((log) => {
-                            const isBursting = Boolean(burstKeys[`${ex.id}:${log.setIndex}`]);
-                            return (
-                              <button
-                                key={log.setIndex}
-                                type="button"
-                                className={`volc-set-chip tabular${log.completed ? ' done' : ''}${isBursting ? ' burst' : ''}`}
-                                onClick={() => handleToggleSet(ex.id, log.setIndex)}
-                              >
-                                {log.setIndex}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                    <div className="volc-set-boxes" aria-label={`Sets for ${ex.name}`}>
+                      {boxes.map((b) => {
+                        const log = exLogs.find((l) => l.setIndex === b.setNumber);
+                        const isDone = Boolean(log?.completed);
+                        const isBursting = Boolean(burstKeys[`${ex.id}:${b.setNumber}`]);
+                        if (isSessionActive) {
+                          return (
+                            <button
+                              key={b.setNumber}
+                              type="button"
+                              className={`volc-set-box interactive tabular${isDone ? ' done' : ''}${isBursting ? ' burst' : ''}`}
+                              aria-pressed={isDone}
+                              onClick={() => handleToggleSet(ex.id, b.setNumber)}
+                            >
+                              <span className="volc-set-box-num">
+                                S{b.setNumber}{isDone ? ' ✓' : ''}
+                              </span>
+                              <span className="volc-set-box-reps">{b.repsLabel}</span>
+                            </button>
+                          );
+                        }
+                        return (
+                          <div key={b.setNumber} className="volc-set-box tabular">
+                            <span className="volc-set-box-num">S{b.setNumber}</span>
+                            <span className="volc-set-box-reps">{b.repsLabel}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                   <div className="volc-exercise-prescription tabular">
