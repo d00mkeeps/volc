@@ -237,14 +237,22 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
 
 const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const TREND_COLORS = ['#f84f3e', '#30d158', '#ff8c00'];
+const TIMEFRAME_WEEKS: Record<TimeframeKey, number> = {
+  '1week': 1,
+  '2weeks': 2,
+  '1month': 4,
+  '2months': 8,
+};
 
 function ConsistencyHeatmap({
   workoutDates,
   workoutsByDate,
+  numWeeks,
   onSelectDate,
 }: {
   workoutDates: string[];
   workoutsByDate: Map<string, WorkoutDetail[]>;
+  numWeeks: number;
   onSelectDate: (date: string) => void;
 }) {
   const activeSet = useMemo(() => new Set(workoutDates.map((d) => d.slice(0, 10))), [workoutDates]);
@@ -260,9 +268,9 @@ function ConsistencyHeatmap({
     currentWeekMonday.setUTCDate(todayUtc.getUTCDate() - dow);
 
     const firstWeekMonday = new Date(currentWeekMonday);
-    firstWeekMonday.setUTCDate(currentWeekMonday.getUTCDate() - 7 * 7);
+    firstWeekMonday.setUTCDate(currentWeekMonday.getUTCDate() - 7 * Math.max(0, numWeeks - 1));
 
-    for (let w = 0; w < 8; w++) {
+    for (let w = 0; w < numWeeks; w++) {
       const row: Array<{ date: string; dayNum: number; active: boolean; isToday: boolean; isFuture: boolean; label: string }> = [];
       for (let d = 0; d < 7; d++) {
         const cur = new Date(firstWeekMonday);
@@ -289,10 +297,10 @@ function ConsistencyHeatmap({
       rows.push(row);
     }
     return rows;
-  }, [activeSet, workoutsByDate, todayStr]);
+  }, [activeSet, workoutsByDate, todayStr, numWeeks]);
 
   return (
-    <div className="volc-heatmap-wrap" aria-label="8-week workout consistency calendar">
+    <div className="volc-heatmap-wrap" aria-label={`${numWeeks}-week workout consistency calendar`}>
       <div className="volc-heatmap-weekdays" aria-hidden="true">
         {WEEKDAY_HEADERS.map((lbl, idx) => (
           <span key={idx} className="volc-heatmap-weekday">
@@ -1178,12 +1186,14 @@ function VolcMcpApp() {
               <div>
                 <div className="volc-chart-title">Consistency</div>
                 <div className="volc-chart-sub">
-                  Last 8 weeks · <span className="tabular">{currentTfData.consistency.totalWorkouts}</span> sessions
+                  Last {TIMEFRAME_WEEKS[timeframe]} {TIMEFRAME_WEEKS[timeframe] === 1 ? 'week' : 'weeks'} ·{' '}
+                  <span className="tabular">{currentTfData.consistency.totalWorkouts}</span> sessions
                 </div>
               </div>
               <ConsistencyHeatmap
-                workoutDates={dashboard['2months'].consistency.workoutDates}
+                workoutDates={currentTfData.consistency.workoutDates}
                 workoutsByDate={workoutsByDate}
+                numWeeks={TIMEFRAME_WEEKS[timeframe]}
                 onSelectDate={handleOpenDate}
               />
             </div>
