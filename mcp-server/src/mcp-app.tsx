@@ -1609,10 +1609,7 @@ function VolcMcpApp() {
                       weightLabel: ex.targetWeight,
                     }));
               return (
-                <div
-                  key={ex.id}
-                  className={`volc-exercise-row${allDone ? ' all-done' : ''}${allDone && isFlashing ? ' flash' : ''}`}
-                >
+                <div key={ex.id} className="volc-exercise-row">
                   <div style={{ minWidth: 0 }}>
                     <button
                       type="button"
@@ -1639,7 +1636,10 @@ function VolcMcpApp() {
                       </button>
                     )}
                   </div>
-                  <div className="volc-set-boxes" aria-label={`Sets for ${ex.name}`}>
+                  <div
+                    className={`volc-set-boxes${allDone ? ' all-done' : ''}${allDone && isFlashing ? ' flash' : ''}`}
+                    aria-label={`Sets for ${ex.name}`}
+                  >
                     <div className="volc-set-headers" aria-hidden="true">
                       <span className="volc-set-col-label">Reps</span>
                       <span className="volc-set-col-label">Weight</span>
