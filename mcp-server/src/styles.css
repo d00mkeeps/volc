@@ -927,12 +927,70 @@ body {
   color: var(--text-dim);
 }
 
-/* Consistency Heatmap (7 days across top, 8 weeks downwards) */
+/* Swipable Consistency Calendar */
 .volc-heatmap-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.volc-cal-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 16px;
+}
+
+.volc-cal-week-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.volc-cal-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.volc-cal-dot {
+  appearance: none;
+  border: none;
+  padding: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.volc-cal-dot.active {
+  background: var(--text);
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.volc-cal-scroller {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.volc-cal-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.volc-cal-page {
+  flex: 0 0 100%;
+  width: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .volc-heatmap-weekdays {

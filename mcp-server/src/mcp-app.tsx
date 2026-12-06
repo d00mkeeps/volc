@@ -255,17 +255,17 @@ function ConsistencyHeatmap({
   numWeeks: number;
   onSelectDate: (date: string) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-
-  React.useEffect(() => {
-    setExpanded(false);
-  }, [numWeeks]);
+  const scrollerRef = React.useRef<HTMLDivElement | null>(null);
+  const [activePage, setActivePage] = React.useState(Math.max(0, numWeeks - 1));
 
   const activeSet = useMemo(() => new Set(workoutDates.map((d) => d.slice(0, 10))), [workoutDates]);
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const weeks = useMemo(() => {
-    const rows: Array<Array<{ date: string; dayNum: number; active: boolean; isToday: boolean; isFuture: boolean; label: string }>> = [];
+    const rows: Array<{
+      weekOffset: number;
+      days: Array<{ date: string; dayNum: number; active: boolean; isToday: boolean; isFuture: boolean; label: string }>;
+    }> = [];
     const now = new Date();
     const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     // Monday-based day index (0 = Mon .. 6 = Sun)
@@ -277,7 +277,7 @@ function ConsistencyHeatmap({
     firstWeekMonday.setUTCDate(currentWeekMonday.getUTCDate() - 7 * Math.max(0, numWeeks - 1));
 
     for (let w = 0; w < numWeeks; w++) {
-      const row: Array<{ date: string; dayNum: number; active: boolean; isToday: boolean; isFuture: boolean; label: string }> = [];
+      const days: Array<{ date: string; dayNum: number; active: boolean; isToday: boolean; isFuture: boolean; label: string }> = [];
       for (let d = 0; d < 7; d++) {
         const cur = new Date(firstWeekMonday);
         cur.setUTCDate(firstWeekMonday.getUTCDate() + w * 7 + d);
@@ -291,7 +291,7 @@ function ConsistencyHeatmap({
             : hasWorkout
             ? `${iso} · Workout logged`
             : iso;
-        row.push({
+        days.push({
           date: iso,
           dayNum,
           active: hasWorkout,
@@ -300,17 +300,83 @@ function ConsistencyHeatmap({
           label,
         });
       }
-      rows.push(row);
+      rows.push({
+        weekOffset: numWeeks - 1 - w,
+        days,
+      });
     }
     return rows;
   }, [activeSet, workoutsByDate, todayStr, numWeeks]);
 
-  const canCollapse = numWeeks >= 4;
-  const isCollapsed = canCollapse && !expanded;
-  const visibleWeeks = isCollapsed ? weeks.slice(0, 3) : weeks;
+  // Start on the current week (rightmost page) whenever numWeeks changes
+  React.useEffect(() => {
+    const targetIdx = Math.max(0, numWeeks - 1);
+    setActivePage(targetIdx);
+    const el = scrollerRef.current;
+    if (el) {
+      el.scrollTo({ left: targetIdx * el.clientWidth, behavior: 'auto' });
+    }
+  }, [numWeeks]);
+
+  const handleScroll = () => {
+    const el = scrollerRef.current;
+    if (!el || el.clientWidth <= 0) return;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    const clamped = Math.max(0, Math.min(weeks.length - 1, idx));
+    if (clamped !== activePage) {
+      setActivePage(clamped);
+    }
+  };
+
+  const jumpToWeek = (idx: number) => {
+    const el = scrollerRef.current;
+    setActivePage(idx);
+    if (el) {
+      el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
+    }
+  };
+
+  const currentOffset = weeks[activePage]?.weekOffset ?? 0;
+  const weekLabel =
+    currentOffset === 0
+      ? 'This week'
+      : currentOffset === 1
+      ? 'Previous week'
+      : `${currentOffset} weeks ago`;
 
   return (
-    <div className="volc-heatmap-wrap" aria-label={`${numWeeks}-week workout consistency calendar`}>
+    <div
+      className="volc-heatmap-wrap"
+      aria-label={`${numWeeks}-week swipeable workout consistency calendar`}
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+    >
+      <div className="volc-cal-meta">
+        <span className="volc-cal-week-label">{weekLabel}</span>
+        {weeks.length > 1 && (
+          <div className="volc-cal-dots" role="tablist" aria-label="Select week">
+            {weeks.map((wk, idx) => (
+              <button
+                key={wk.weekOffset}
+                type="button"
+                role="tab"
+                aria-selected={idx === activePage}
+                aria-label={
+                  wk.weekOffset === 0
+                    ? 'This week'
+                    : wk.weekOffset === 1
+                    ? 'Previous week'
+                    : `${wk.weekOffset} weeks ago`
+                }
+                className={`volc-cal-dot${idx === activePage ? ' active' : ''}`}
+                onClick={() => jumpToWeek(idx)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="volc-heatmap-weekdays" aria-hidden="true">
         {WEEKDAY_HEADERS.map((lbl, idx) => (
           <span key={idx} className="volc-heatmap-weekday">
@@ -318,21 +384,24 @@ function ConsistencyHeatmap({
           </span>
         ))}
       </div>
-      <div className="volc-heatmap-rows">
-        {visibleWeeks.map((row, wIdx) => {
-          const isThirdWeekMasked = isCollapsed && wIdx === 2;
-          return (
-            <div key={wIdx} className={`volc-heatmap-row${isThirdWeekMasked ? ' masked' : ''}`}>
-              {row.map((cell) =>
+
+      <div
+        ref={scrollerRef}
+        className="volc-cal-scroller"
+        onScroll={handleScroll}
+      >
+        {weeks.map((wk) => (
+          <div key={wk.weekOffset} className="volc-cal-page">
+            <div className="volc-heatmap-row">
+              {wk.days.map((cell) =>
                 cell.active ? (
                   <button
                     key={cell.date}
                     type="button"
                     title={cell.label}
                     aria-label={`Open workout from ${cell.label}`}
-                    tabIndex={isThirdWeekMasked ? -1 : undefined}
                     className={`volc-heatmap-cell tabular active interactive${cell.isToday ? ' today' : ''}`}
-                    onClick={() => !isThirdWeekMasked && onSelectDate(cell.date)}
+                    onClick={() => onSelectDate(cell.date)}
                   >
                     {cell.dayNum}
                   </button>
@@ -346,28 +415,10 @@ function ConsistencyHeatmap({
                   </div>
                 )
               )}
-              {isThirdWeekMasked && (
-                <button
-                  type="button"
-                  className="volc-heatmap-unlock"
-                  onClick={() => setExpanded(true)}
-                >
-                  <span>Show more</span>
-                </button>
-              )}
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
-      {canCollapse && expanded && (
-        <button
-          type="button"
-          className="volc-heatmap-less"
-          onClick={() => setExpanded(false)}
-        >
-          Show less
-        </button>
-      )}
     </div>
   );
 }
