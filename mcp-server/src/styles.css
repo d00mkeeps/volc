@@ -134,7 +134,7 @@ body {
 .volc-progress-view {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
   transition: opacity 0.15s ease-out;
 }
 
@@ -278,9 +278,12 @@ body {
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font);
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
+  line-height: var(--font-text-sm-line-height, 1.4);
   font-weight: 500;
-  padding: 6px 14px;
+  white-space: nowrap;
+  text-align: center;
+  padding: 5px 14px;
   border-radius: 6px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -333,7 +336,8 @@ body {
 
 .volc-progress-view .volc-card {
   border-top: none;
-  padding-top: 4px;
+  padding-top: 2px;
+  gap: 6px;
 }
 
 @media (min-width: 601px) {
@@ -1133,7 +1137,7 @@ body {
 .volc-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  padding: 4px 0 8px;
+  padding: 0 0 4px;
 }
 
 .volc-kpi-card {
@@ -1155,7 +1159,7 @@ body {
 }
 
 .volc-kpi-value {
-  font-size: 22px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -1165,7 +1169,7 @@ body {
 .volc-charts-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 8px;
 }
 
 @media (max-width: 600px) {
@@ -1175,7 +1179,8 @@ body {
 }
 
 .volc-chart-title {
-  font-size: 16px;
+  font-size: var(--font-text-sm-size, 13px);
+  line-height: var(--font-text-sm-line-height, 1.4);
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--text);
@@ -1183,7 +1188,7 @@ body {
 }
 
 .volc-chart-title-lg {
-  font-size: 16px;
+  font-size: var(--font-text-sm-size, 13px);
   letter-spacing: -0.015em;
 }
 
@@ -1391,7 +1396,7 @@ body {
 .volc-trends-wrap {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .volc-trends-svg {

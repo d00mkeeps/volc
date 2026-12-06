@@ -378,7 +378,7 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
       <svg
         width="100%"
         viewBox={`-18 -6 ${size + 36} ${size + 12}`}
-        style={{ width: '100%', height: 'auto', maxHeight: 320, display: 'block' }}
+        style={{ width: '100%', height: 'auto', maxWidth: 190, maxHeight: 170, display: 'block' }}
       >
       {levels.map((lvl) => {
         const ring = Array.from({ length: count }, (_, idx) => {
@@ -684,7 +684,7 @@ function StrengthTrendsChart({
   const rangeKg = Math.max(1, maxKg - minKg);
 
   const W = 520;
-  const H = 136;
+  const H = 104;
   const padL = 42;
   const padR = 12;
   const padT = 12;
