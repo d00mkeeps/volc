@@ -183,7 +183,7 @@ body {
   }
   .volc-exercise-row {
     gap: 10px;
-    padding: 10px 8px;
+    padding: 13px 8px;
   }
   .volc-exercise-load {
     min-width: 48px;
@@ -280,10 +280,10 @@ body {
   border: none;
   border-top: 1px solid var(--border);
   border-radius: 0;
-  padding: 12px 0 0;
+  padding: 14px 0 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .volc-shell > .volc-card {
@@ -441,7 +441,7 @@ body {
   grid-template-columns: 1fr auto auto;
   align-items: center;
   gap: 12px;
-  padding: 11px 10px;
+  padding: 14px 10px;
   border-radius: var(--radius);
   transition: background-color 0.15s ease;
 }
@@ -524,9 +524,9 @@ body {
   font-size: var(--font-text-sm-size, 13px);
   font-weight: 400;
   color: var(--text-dim);
-  line-height: var(--font-text-sm-line-height, 1.4);
+  line-height: var(--font-text-sm-line-height, 1.45);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
   transition: color 0.15s ease;
@@ -561,8 +561,8 @@ body {
 .volc-set-boxes {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 10px;
+  margin-top: 10px;
 }
 
 .volc-set-pair {
