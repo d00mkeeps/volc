@@ -626,8 +626,9 @@ body {
 }
 
 .volc-chart-title {
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text);
   margin-bottom: 2px;
 }
