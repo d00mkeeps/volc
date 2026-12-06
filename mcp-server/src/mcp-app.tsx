@@ -1128,6 +1128,10 @@ function VolcMcpApp() {
                     )}
                   </div>
                   <div className="volc-set-boxes" aria-label={`Sets for ${ex.name}`}>
+                    <div className="volc-set-headers" aria-hidden="true">
+                      <span className="volc-set-col-label">Reps</span>
+                      <span className="volc-set-col-label">Weight</span>
+                    </div>
                     {boxes.map((b) => {
                       const log = exLogs.find((l) => l.setIndex === b.setNumber);
                       const isDone = Boolean(log?.completed);

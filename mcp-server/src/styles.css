@@ -557,13 +557,29 @@ body {
   text-align: right;
 }
 
-/* Set Boxes (right side of exercise row, reps & weight without labels) */
+/* Set Boxes (right side of exercise row, Reps & Weight columns) */
 .volc-set-boxes {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
   gap: 6px;
   margin-top: 0;
+}
+
+.volc-set-headers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.volc-set-col-label {
+  font-family: var(--font);
+  font-size: var(--font-text-sm-size, 13px);
+  line-height: var(--font-text-sm-line-height, 1.4);
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+  padding: 0 6px;
 }
 
 .volc-set-pair {
@@ -572,8 +588,8 @@ body {
   background: transparent;
   padding: 0;
   margin: 0;
-  display: inline-flex;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
   font-family: var(--font);
   -webkit-tap-highlight-color: transparent;
