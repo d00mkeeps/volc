@@ -438,8 +438,8 @@ body {
 
 .volc-exercise-row {
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
+  grid-template-columns: 1fr auto;
+  align-items: start;
   gap: 12px;
   padding: 14px 10px;
   border-radius: var(--radius);
@@ -557,12 +557,13 @@ body {
   text-align: right;
 }
 
-/* Set Boxes (always visible with rep range & weight inside) */
+/* Set Boxes (right side of exercise row, reps & weight without labels) */
 .volc-set-boxes {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 10px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 0;
 }
 
 .volc-set-pair {
@@ -599,7 +600,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 1px;
-  min-width: 46px;
+  min-width: 38px;
   padding: 5px 8px;
   border-radius: 7px;
   background: var(--surface);

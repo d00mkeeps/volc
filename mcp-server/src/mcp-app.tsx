@@ -1126,50 +1126,43 @@ function VolcMcpApp() {
                         <span className="volc-exercise-desc-text">{ex.description}</span>
                       </button>
                     )}
-                    <div className="volc-set-boxes" aria-label={`Sets for ${ex.name}`}>
-                      {boxes.map((b) => {
-                        const log = exLogs.find((l) => l.setIndex === b.setNumber);
-                        const isDone = Boolean(log?.completed);
-                        const isBursting = Boolean(burstKeys[`${ex.id}:${b.setNumber}`]);
-                        const content = (
-                          <>
-                            <span className={`volc-set-box tabular${isDone ? ' done' : ''}${isBursting ? ' burst' : ''}`}>
-                              <span className="volc-set-box-num">
-                                S{b.setNumber}{isDone ? ' ✓' : ''}
-                              </span>
-                              <span className="volc-set-box-reps">{b.repsLabel}</span>
-                            </span>
-                            <span className={`volc-set-box tabular${isDone ? ' done' : ''}${isBursting ? ' burst' : ''}`}>
-                              <span className="volc-set-box-num">WT</span>
-                              <span className="volc-set-box-reps">{b.weightLabel}</span>
-                            </span>
-                          </>
-                        );
-                        if (isSessionActive) {
-                          return (
-                            <button
-                              key={b.setNumber}
-                              type="button"
-                              className="volc-set-pair interactive"
-                              aria-pressed={isDone}
-                              onClick={() => handleToggleSet(ex.id, b.setNumber)}
-                            >
-                              {content}
-                            </button>
-                          );
-                        }
+                  </div>
+                  <div className="volc-set-boxes" aria-label={`Sets for ${ex.name}`}>
+                    {boxes.map((b) => {
+                      const log = exLogs.find((l) => l.setIndex === b.setNumber);
+                      const isDone = Boolean(log?.completed);
+                      const isBursting = Boolean(burstKeys[`${ex.id}:${b.setNumber}`]);
+                      const content = (
+                        <>
+                          <span className={`volc-set-box tabular${isDone ? ' done' : ''}${isBursting ? ' burst' : ''}`}>
+                            <span className="volc-set-box-reps">{b.repsLabel}</span>
+                          </span>
+                          <span className={`volc-set-box tabular${isDone ? ' done' : ''}${isBursting ? ' burst' : ''}`}>
+                            <span className="volc-set-box-reps">{b.weightLabel}</span>
+                          </span>
+                        </>
+                      );
+                      if (isSessionActive) {
                         return (
-                          <div key={b.setNumber} className="volc-set-pair">
+                          <button
+                            key={b.setNumber}
+                            type="button"
+                            className="volc-set-pair interactive"
+                            aria-label={`Set ${b.setNumber}: ${b.repsLabel} at ${b.weightLabel}`}
+                            aria-pressed={isDone}
+                            onClick={() => handleToggleSet(ex.id, b.setNumber)}
+                          >
                             {content}
-                          </div>
+                          </button>
                         );
-                      })}
-                    </div>
+                      }
+                      return (
+                        <div key={b.setNumber} className="volc-set-pair">
+                          {content}
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div className="volc-exercise-prescription tabular">
-                    {ex.sets} × {ex.repRange}
-                  </div>
-                  <div className="volc-exercise-load tabular">{ex.targetWeight}</div>
                 </div>
               );
             })}
