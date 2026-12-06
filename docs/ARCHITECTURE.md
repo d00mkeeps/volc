@@ -1,7 +1,7 @@
 # Volc AI Gym Coach Architecture & Topology
 
 > *Auto-generated on every push via GitHub Actions. Do not edit manually.*  
-> **Last Generated:** 2026-12-06 01:33:22 UTC
+> **Last Generated:** 2026-12-06 01:34:09 UTC
 
 ## Service Mesh Overview
 
