@@ -288,7 +288,7 @@ body {
 
 .volc-shell > .volc-card {
   border-top: none;
-  padding-top: 0;
+  padding-top: 4px;
 }
 
 .volc-charts-grid > .volc-card:first-child {
@@ -312,15 +312,15 @@ body {
 
 .volc-eyebrow {
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--volc);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin-bottom: 4px;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
 }
 
 .volc-heading {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -330,7 +330,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .volc-pill {
