@@ -910,29 +910,6 @@ function VolcMcpApp() {
           )}
         </div>
 
-        <div className="volc-header-status">
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <span
-              aria-hidden="true"
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                background: dataSource === 'backend' ? 'var(--green)' : 'var(--red)',
-                display: 'inline-block',
-              }}
-            />
-            <span style={{ color: 'var(--text-muted)' }}>
-              {dataSource === 'backend' ? 'Connected' : 'Disconnected'}
-            </span>
-          </span>
-          {dashboard?.lastUpdated && (
-            <span className="tabular">
-              · Updated {new Date(dashboard.lastUpdated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
-        </div>
-
         <div className="volc-header-tabs">
           <nav className="volc-tabs" aria-label="Volc views">
             <button

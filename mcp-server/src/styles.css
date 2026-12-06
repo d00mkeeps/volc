@@ -126,56 +126,33 @@ body {
 
 /* Header */
 .volc-header {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding-bottom: 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--border);
-}
-
-.volc-header-status {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--text-dim);
-  white-space: nowrap;
 }
 
 .volc-header-tabs {
   display: flex;
   justify-content: flex-end;
+  flex-shrink: 0;
 }
 
 @media (max-width: 560px) {
   .volc-shell {
-    padding: 8px;
+    padding: 8px 10px;
     gap: 10px;
   }
   .volc-header {
-    grid-template-columns: auto auto;
-    row-gap: 6px;
-    padding-bottom: 10px;
-  }
-  .volc-header-status {
-    grid-column: 1 / -1;
-    order: 3;
-    justify-content: flex-start;
-  }
-  .volc-card {
-    padding: 10px;
-    gap: 10px;
+    padding-bottom: 8px;
   }
   .volc-kpi-grid {
-    gap: 6px;
-  }
-  .volc-kpi-card {
-    padding: 9px 10px;
+    gap: 0;
   }
   .volc-charts-grid {
-    gap: 10px;
+    gap: 12px;
   }
   .volc-exercise-row {
     gap: 8px;
@@ -270,15 +247,21 @@ body {
   transform: scale(0.98);
 }
 
-/* Cards */
+/* Flat Sections (no nested cards for max mobile width) */
 .volc-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 12px 0 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.volc-shell > .volc-card {
+  border-top: none;
+  padding-top: 0;
 }
 
 .volc-card-header {
@@ -609,14 +592,24 @@ body {
 .volc-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
 }
 
 .volc-kpi-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px 14px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0 10px;
+}
+
+.volc-kpi-card:first-child {
+  padding-left: 0;
+}
+
+.volc-kpi-card:not(:first-child) {
+  border-left: 1px solid var(--border);
 }
 
 .volc-kpi-label {
