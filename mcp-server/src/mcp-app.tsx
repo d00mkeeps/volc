@@ -255,6 +255,12 @@ function ConsistencyHeatmap({
   numWeeks: number;
   onSelectDate: (date: string) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+
+  React.useEffect(() => {
+    setExpanded(false);
+  }, [numWeeks]);
+
   const activeSet = useMemo(() => new Set(workoutDates.map((d) => d.slice(0, 10))), [workoutDates]);
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -299,6 +305,10 @@ function ConsistencyHeatmap({
     return rows;
   }, [activeSet, workoutsByDate, todayStr, numWeeks]);
 
+  const canCollapse = numWeeks >= 4;
+  const isCollapsed = canCollapse && !expanded;
+  const visibleWeeks = isCollapsed ? weeks.slice(0, 3) : weeks;
+
   return (
     <div className="volc-heatmap-wrap" aria-label={`${numWeeks}-week workout consistency calendar`}>
       <div className="volc-heatmap-weekdays" aria-hidden="true">
@@ -309,33 +319,55 @@ function ConsistencyHeatmap({
         ))}
       </div>
       <div className="volc-heatmap-rows">
-        {weeks.map((row, wIdx) => (
-          <div key={wIdx} className="volc-heatmap-row">
-            {row.map((cell) =>
-              cell.active ? (
+        {visibleWeeks.map((row, wIdx) => {
+          const isThirdWeekMasked = isCollapsed && wIdx === 2;
+          return (
+            <div key={wIdx} className={`volc-heatmap-row${isThirdWeekMasked ? ' masked' : ''}`}>
+              {row.map((cell) =>
+                cell.active ? (
+                  <button
+                    key={cell.date}
+                    type="button"
+                    title={cell.label}
+                    aria-label={`Open workout from ${cell.label}`}
+                    tabIndex={isThirdWeekMasked ? -1 : undefined}
+                    className={`volc-heatmap-cell tabular active interactive${cell.isToday ? ' today' : ''}`}
+                    onClick={() => !isThirdWeekMasked && onSelectDate(cell.date)}
+                  >
+                    {cell.dayNum}
+                  </button>
+                ) : (
+                  <div
+                    key={cell.date}
+                    title={cell.label}
+                    className={`volc-heatmap-cell tabular${cell.isToday ? ' today' : ''}${cell.isFuture ? ' future' : ''}`}
+                  >
+                    {cell.dayNum}
+                  </div>
+                )
+              )}
+              {isThirdWeekMasked && (
                 <button
-                  key={cell.date}
                   type="button"
-                  title={cell.label}
-                  aria-label={`Open workout from ${cell.label}`}
-                  className={`volc-heatmap-cell tabular active interactive${cell.isToday ? ' today' : ''}`}
-                  onClick={() => onSelectDate(cell.date)}
+                  className="volc-heatmap-unlock"
+                  onClick={() => setExpanded(true)}
                 >
-                  {cell.dayNum}
+                  <span>Show more</span>
                 </button>
-              ) : (
-                <div
-                  key={cell.date}
-                  title={cell.label}
-                  className={`volc-heatmap-cell tabular${cell.isToday ? ' today' : ''}${cell.isFuture ? ' future' : ''}`}
-                >
-                  {cell.dayNum}
-                </div>
-              )
-            )}
-          </div>
-        ))}
+              )}
+            </div>
+          );
+        })}
       </div>
+      {canCollapse && expanded && (
+        <button
+          type="button"
+          className="volc-heatmap-less"
+          onClick={() => setExpanded(false)}
+        >
+          Show less
+        </button>
+      )}
     </div>
   );
 }

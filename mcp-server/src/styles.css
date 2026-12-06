@@ -862,9 +862,63 @@ body {
 }
 
 .volc-heatmap-row {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 5px;
+}
+
+.volc-heatmap-row.masked {
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.volc-heatmap-unlock {
+  position: absolute;
+  inset: -2px;
+  border: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.25) 0%,
+    rgba(0, 0, 0, 0.78) 55%,
+    rgba(0, 0, 0, 0.96) 100%
+  );
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.14s ease, opacity 0.14s ease;
+}
+
+.volc-heatmap-unlock:hover {
+  color: var(--volc-light);
+}
+
+.volc-heatmap-less {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 0 0;
+  align-self: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.14s ease;
+}
+
+.volc-heatmap-less:hover {
+  color: var(--text-muted);
 }
 
 .volc-heatmap-cell {
@@ -879,7 +933,7 @@ body {
   align-items: center;
   justify-content: center;
   font-family: var(--font);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1;
   color: rgba(255, 255, 255, 0.24);
