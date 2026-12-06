@@ -635,6 +635,7 @@ function VolcMcpApp() {
   } | null>(null);
   const [toastRemainingSec, setToastRemainingSec] = useState<number>(3);
   const [burstKeys, setBurstKeys] = useState<Record<string, number>>({});
+  const [flashingExIds, setFlashingExIds] = useState<Record<string, number>>({});
   const [expandedExIds, setExpandedExIds] = useState<Record<string, boolean>>({});
   const [selectedExerciseInfo, setSelectedExerciseInfo] = useState<ExerciseInfoModalData | null>(null);
 
@@ -875,6 +876,23 @@ function VolcMcpApp() {
           return next;
         });
       }, 450);
+
+      // If this completes all sets for the exercise, flash the parent row at cell brightness
+      const exLogs = session?.logs.filter((l) => l.exerciseId === exerciseId) ?? [];
+      const willAllBeDone =
+        exLogs.length > 0 &&
+        exLogs.every((l) => (l.setIndex === setIndex ? true : l.completed));
+      if (willAllBeDone) {
+        setFlashingExIds((prev) => ({ ...prev, [exerciseId]: ts }));
+        window.setTimeout(() => {
+          setFlashingExIds((prev) => {
+            if (prev[exerciseId] !== ts) return prev;
+            const next = { ...prev };
+            delete next[exerciseId];
+            return next;
+          });
+        }, 480);
+      }
     }
 
     setSession((prev) => {
@@ -1160,6 +1178,11 @@ function VolcMcpApp() {
           <div className="volc-exercise-list">
             {upcoming.exercises.map((ex) => {
               const exLogs = activeLogsByExercise.get(ex.id) ?? [];
+              const allDone =
+                isSessionActive &&
+                exLogs.length > 0 &&
+                exLogs.every((l) => l.completed);
+              const isFlashing = Boolean(flashingExIds[ex.id]);
               const boxes =
                 ex.setDetails && ex.setDetails.length > 0
                   ? ex.setDetails
@@ -1169,7 +1192,10 @@ function VolcMcpApp() {
                       weightLabel: ex.targetWeight,
                     }));
               return (
-                <div key={ex.id} className="volc-exercise-row">
+                <div
+                  key={ex.id}
+                  className={`volc-exercise-row${allDone ? ' all-done' : ''}${allDone && isFlashing ? ' flash' : ''}`}
+                >
                   <div style={{ minWidth: 0 }}>
                     <button
                       type="button"

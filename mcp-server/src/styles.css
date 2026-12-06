@@ -489,9 +489,36 @@ body {
   border-top: 1px solid var(--border);
 }
 
+@keyframes volcExerciseAllDoneFlash {
+  0% {
+    background-color: rgba(48, 209, 88, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.22);
+  }
+  28% {
+    background-color: rgba(48, 209, 88, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.5);
+  }
+  100% {
+    background-color: rgba(48, 209, 88, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.22);
+  }
+}
+
+.volc-exercise-row.all-done {
+  background-color: rgba(48, 209, 88, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.22);
+}
+
+.volc-exercise-row.all-done.flash {
+  animation: volcExerciseAllDoneFlash 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .volc-exercise-row:hover {
     background: var(--surface-hover);
+  }
+  .volc-exercise-row.all-done:hover {
+    background-color: rgba(48, 209, 88, 0.08);
   }
 }
 
