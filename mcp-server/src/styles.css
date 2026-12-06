@@ -333,6 +333,7 @@ body {
 }
 
 .volc-heading {
+  width: 100%;
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -340,10 +341,17 @@ body {
 }
 
 .volc-meta-row {
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+.volc-meta-row .volc-pill {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .volc-pill {
