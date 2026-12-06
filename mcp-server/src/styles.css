@@ -367,6 +367,78 @@ body {
   justify-content: flex-end;
 }
 
+.volc-timer-controls {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.volc-pause-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.volc-pause-btn:hover {
+  background: var(--surface-hover);
+}
+
+.volc-pause-btn:active {
+  transform: scale(0.95);
+}
+
+.volc-pause-btn.paused {
+  border-color: rgba(248, 79, 62, 0.5);
+  color: var(--volc-light);
+}
+
+.volc-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.volc-timer-pill.paused {
+  color: var(--text-muted);
+}
+
+.volc-timer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  flex-shrink: 0;
+}
+
+.volc-timer-pill.paused .volc-timer-dot {
+  background: var(--text-dim);
+}
+
 .volc-eyebrow {
   font-size: 11px;
   font-weight: 600;

@@ -676,6 +676,8 @@ function VolcMcpApp() {
   const [strengthTrends, setStrengthTrends] = useState<StrengthTrendItem[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedWorkoutIdx, setSelectedWorkoutIdx] = useState(0);
+  const [isTimerPaused, setIsTimerPaused] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toast, setToast] = useState<{
@@ -1086,6 +1088,34 @@ function VolcMcpApp() {
 
   const isSessionActive = session?.status === 'in_progress';
 
+  React.useEffect(() => {
+    if (!isSessionActive) {
+      setIsTimerPaused(false);
+      setElapsedSeconds(0);
+      return;
+    }
+    if (session?.startedAt) {
+      const diff = Math.max(0, Math.floor((Date.now() - Date.parse(session.startedAt)) / 1000));
+      setElapsedSeconds((prev) => (prev === 0 ? diff : prev));
+    }
+  }, [isSessionActive, session?.startedAt]);
+
+  React.useEffect(() => {
+    if (!isSessionActive || isTimerPaused) return;
+    const id = window.setInterval(() => {
+      setElapsedSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isSessionActive, isTimerPaused]);
+
+  const formatTimer = (totalSec: number) => {
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+  };
+
   const isSyncing = busyAction !== null;
 
   return (
@@ -1196,21 +1226,26 @@ function VolcMcpApp() {
               {!isSessionActive ? (
                 <button
                   type="button"
-                  className="volc-btn-primary volc-btn-full"
+                  className="volc-btn-primary volc-btn-full volc-fade-in"
                   onClick={handleStartWorkout}
                 >
                   Start
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="volc-btn-primary volc-btn-full"
-                  onClick={handleCompleteWorkout}
-                >
-                  {busyAction === 'complete_workout'
-                    ? 'Saving…'
-                    : `Finish (${completedSetsCount}/${session.logs.length})`}
-                </button>
+                <div className="volc-timer-controls volc-fade-in">
+                  <button
+                    type="button"
+                    className={`volc-pause-btn${isTimerPaused ? ' paused' : ''}`}
+                    aria-label={isTimerPaused ? 'Resume workout timer' : 'Pause workout timer'}
+                    onClick={() => setIsTimerPaused((p) => !p)}
+                  >
+                    {isTimerPaused ? '▶' : '⏸'}
+                  </button>
+                  <div className={`volc-timer-pill tabular${isTimerPaused ? ' paused' : ''}`}>
+                    <span className="volc-timer-dot" aria-hidden="true" />
+                    <span>{formatTimer(elapsedSeconds)}</span>
+                  </div>
+                </div>
               )}
             </div>
           </div>
@@ -1227,6 +1262,20 @@ function VolcMcpApp() {
                   </span>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className={`volc-meta-collapse${!isSessionActive ? ' hidden' : ''}`} aria-hidden={!isSessionActive}>
+            <div className="volc-meta-collapse-inner">
+              <button
+                type="button"
+                className="volc-btn-primary volc-btn-full"
+                onClick={handleCompleteWorkout}
+              >
+                {busyAction === 'complete_workout'
+                  ? 'Saving…'
+                  : `Finish (${completedSetsCount}/${session?.logs.length ?? totalPlannedSets})`}
+              </button>
             </div>
           </div>
 
