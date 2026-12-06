@@ -30,7 +30,7 @@ body {
   width: 100%;
   overflow-x: hidden;
   font-family: var(--font);
-  font-size: 13px;
+  font-size: var(--font-text-sm-size, 13px);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
@@ -190,7 +190,7 @@ body {
   }
   .volc-btn-primary {
     padding: 8px 12px;
-    font-size: 12px;
+    font-size: var(--font-text-sm-size, 13px);
   }
 }
 
@@ -230,7 +230,7 @@ body {
 }
 
 .volc-subtitle {
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -403,7 +403,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
   cursor: pointer;
   flex-shrink: 0;
   -webkit-tap-highlight-color: transparent;
@@ -507,7 +507,7 @@ body {
   position: relative;
   z-index: 2;
   font-family: var(--font);
-  font-size: 11.5px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 700;
   letter-spacing: 0.015em;
   color: #ffffff;
@@ -528,7 +528,7 @@ body {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -551,7 +551,7 @@ body {
 }
 
 .volc-eyebrow {
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   color: var(--volc);
   text-transform: uppercase;
@@ -561,7 +561,7 @@ body {
 
 .volc-heading {
   width: 100%;
-  font-size: 18px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -599,7 +599,7 @@ body {
 }
 
 .volc-pill {
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   color: var(--text-muted);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -620,7 +620,7 @@ body {
   background: var(--volc);
   color: #ffffff;
   font-family: var(--font);
-  font-size: 13px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   padding: 9px 18px;
   border-radius: var(--radius);
@@ -653,7 +653,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 500;
   padding: 7px 14px;
   border-radius: var(--radius);
@@ -819,13 +819,13 @@ body {
 }
 
 .volc-exercise-info-body {
-  font-size: 13px;
+  font-size: var(--font-text-sm-size, 13px);
   line-height: 1.55;
   color: var(--text-muted);
 }
 
 .volc-exercise-muscle {
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   color: var(--text-dim);
   margin-top: 1px;
 }
@@ -869,14 +869,14 @@ body {
 }
 
 .volc-exercise-prescription {
-  font-size: 13px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   color: var(--text);
   text-align: right;
 }
 
 .volc-exercise-load {
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
   color: var(--text-muted);
   min-width: 64px;
   text-align: right;
@@ -982,7 +982,7 @@ body {
 }
 
 .volc-set-box-num {
-  font-size: 9px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -991,7 +991,7 @@ body {
 }
 
 .volc-set-box-reps {
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   color: var(--text);
   line-height: 1.2;
@@ -1079,7 +1079,7 @@ body {
   background: var(--bg);
   color: var(--text-muted);
   font-family: var(--font);
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   min-width: 30px;
   height: 28px;
@@ -1152,14 +1152,14 @@ body {
 }
 
 .volc-kpi-label {
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 
 .volc-kpi-value {
-  font-size: 16px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -1215,7 +1215,7 @@ body {
 }
 
 .volc-cal-week-label {
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 500;
   color: var(--text-muted);
 }
@@ -1266,12 +1266,13 @@ body {
 
 .volc-heatmap-weekdays {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 34px));
+  justify-content: space-between;
   gap: 5px;
 }
 
 .volc-heatmap-weekday {
-  font-size: 10px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   color: var(--text-dim);
   text-align: center;
@@ -1287,7 +1288,8 @@ body {
 .volc-heatmap-row {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 34px));
+  justify-content: space-between;
   gap: 5px;
 }
 
@@ -1310,7 +1312,7 @@ body {
   -webkit-backdrop-filter: blur(4px);
   color: var(--text);
   font-family: var(--font);
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   letter-spacing: -0.01em;
   display: flex;
@@ -1331,7 +1333,7 @@ body {
   background: transparent;
   color: var(--text-dim);
   font-family: var(--font);
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 500;
   padding: 4px 0 0;
   align-self: center;
@@ -1356,7 +1358,7 @@ body {
   align-items: center;
   justify-content: center;
   font-family: var(--font);
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 500;
   line-height: 1;
   color: rgba(255, 255, 255, 0.24);
@@ -1424,7 +1426,7 @@ body {
   border-radius: 8px;
   background: var(--bg);
   border: 1px solid var(--border-strong);
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
 }
 
 .volc-trend-readout-val {
@@ -1437,7 +1439,7 @@ body {
   border: none;
   background: transparent;
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   cursor: pointer;
   padding: 0 2px;
   line-height: 1;
@@ -1457,7 +1459,7 @@ body {
   border-radius: 999px;
   background: var(--bg);
   border: 1px solid var(--border);
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   transition: border-color 0.14s ease, background-color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
 }
 
@@ -1552,12 +1554,12 @@ body {
 }
 
 .volc-modal-sets {
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
   color: var(--text-muted);
 }
 
 .volc-footer-note {
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   color: var(--text-dim);
   display: flex;
   justify-content: space-between;
@@ -1598,7 +1600,7 @@ body {
   backdrop-filter: blur(14px);
   border: 1px solid var(--border-strong);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 500;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
   z-index: 60;
@@ -1629,7 +1631,7 @@ body {
 }
 
 .volc-toast-timer {
-  font-size: 11px;
+  font-size: var(--font-text-sm-size, 13px);
   font-weight: 600;
   color: var(--text-muted);
   padding-left: 4px;

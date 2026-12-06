@@ -1438,7 +1438,7 @@ function VolcMcpApp() {
 
       {(error || actionError) && (
         <div className="volc-card volc-fade-in" style={{ borderColor: 'rgba(255, 69, 58, 0.4)' }}>
-          <div style={{ color: 'var(--red)', fontSize: 12 }}>
+          <div style={{ color: 'var(--red)', fontSize: 13 }}>
             Connection error: {error?.message || actionError}
           </div>
         </div>
