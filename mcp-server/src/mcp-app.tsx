@@ -984,43 +984,47 @@ function VolcMcpApp() {
             slideDir === 'left' ? 'volc-slide-from-left' : slideDir === 'right' ? 'volc-slide-from-right' : 'volc-fade-in'
           }`}
         >
-          <div className="volc-card-header">
-            <div>
-              <div className="volc-eyebrow">
+          <div className="volc-upcoming-top">
+            <div className="volc-upcoming-top-half">
+              <div className="volc-eyebrow" style={{ marginBottom: 0 }}>
                 {isSessionActive ? 'Active Session' : upcoming.scheduledLabel}
               </div>
-              <h2 className="volc-heading">{upcoming.title}</h2>
-              <div className="volc-meta-row">
-                <span className="volc-pill tabular">{upcoming.exercises.length} exercises</span>
-                <span className="volc-pill tabular">{totalPlannedSets} sets</span>
-                <span className="volc-pill tabular">~{upcoming.estimatedMinutes} min</span>
-                {upcoming.focus.map((f) => (
-                  <span key={f} className="volc-pill accent">
-                    {f}
-                  </span>
-                ))}
-              </div>
             </div>
+            <div className="volc-upcoming-top-half">
+              {!isSessionActive ? (
+                <button
+                  type="button"
+                  className="volc-btn-primary"
+                  onClick={handleStartWorkout}
+                >
+                  Start Workout
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="volc-btn-primary"
+                  onClick={handleCompleteWorkout}
+                >
+                  {busyAction === 'complete_workout'
+                    ? 'Saving…'
+                    : `Finish (${completedSetsCount}/${session.logs.length})`}
+                </button>
+              )}
+            </div>
+          </div>
 
-            {!isSessionActive ? (
-              <button
-                type="button"
-                className="volc-btn-primary"
-                onClick={handleStartWorkout}
-              >
-                Start Workout
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="volc-btn-primary"
-                onClick={handleCompleteWorkout}
-              >
-                {busyAction === 'complete_workout'
-                  ? 'Saving…'
-                  : `Finish (${completedSetsCount}/${session.logs.length})`}
-              </button>
-            )}
+          <div>
+            <h2 className="volc-heading">{upcoming.title}</h2>
+            <div className="volc-meta-row">
+              <span className="volc-pill tabular">{upcoming.exercises.length} exercises</span>
+              <span className="volc-pill tabular">{totalPlannedSets} sets</span>
+              <span className="volc-pill tabular">~{upcoming.estimatedMinutes} min</span>
+              {upcoming.focus.map((f) => (
+                <span key={f} className="volc-pill accent">
+                  {f}
+                </span>
+              ))}
+            </div>
           </div>
 
           <div className="volc-exercise-list">
