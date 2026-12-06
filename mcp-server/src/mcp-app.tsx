@@ -501,7 +501,7 @@ function StrengthTrendsChart({
               {pts.map((pt) => {
                 const isPointSelected =
                   selectedPoint?.name === t.name && selectedPoint?.date === pt.date;
-                const dotRadius = isPointSelected ? 5.5 : isHighlighted ? 4.3 : 3;
+                const dotRadius = isPointSelected ? 7.5 : isHighlighted ? 6 : 4.5;
                 return (
                   <g
                     key={`${t.name}-${pt.date}`}
@@ -521,12 +521,12 @@ function StrengthTrendsChart({
                       )
                     }
                   >
-                    <circle cx={pt.x} cy={pt.y} r="10" fill="transparent" />
+                    <circle cx={pt.x} cy={pt.y} r="12" fill="transparent" />
                     {isPointSelected && (
                       <circle
                         cx={pt.x}
                         cy={pt.y}
-                        r="8.5"
+                        r="11"
                         fill="none"
                         stroke={color}
                         strokeOpacity="0.4"
