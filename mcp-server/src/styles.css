@@ -560,6 +560,49 @@ body {
 }
 
 /* Exercise Table */
+.volc-exercise-stage {
+  position: relative;
+}
+
+.volc-exercise-stage.locked {
+  max-height: 148px;
+  overflow: hidden;
+}
+
+.volc-progressive-blur {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.12) 0%,
+    rgba(0, 0, 0, 0.52) 42%,
+    rgba(0, 0, 0, 0.9) 78%,
+    #000000 100%
+  );
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.15) 0%,
+    rgba(0, 0, 0, 0.78) 42%,
+    #000000 78%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.15) 0%,
+    rgba(0, 0, 0, 0.78) 42%,
+    #000000 78%
+  );
+  opacity: 1;
+  transition: opacity 0.25s ease-out;
+  z-index: 2;
+}
+
+.volc-progressive-blur.unlocked {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .volc-exercise-list {
   display: flex;
   flex-direction: column;

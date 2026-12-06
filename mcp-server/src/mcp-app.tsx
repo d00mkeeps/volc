@@ -1279,7 +1279,8 @@ function VolcMcpApp() {
             </div>
           </div>
 
-          <div className="volc-exercise-list">
+          <div className={`volc-exercise-stage${!isSessionActive ? ' locked' : ''}`}>
+          <div className="volc-exercise-list" aria-hidden={!isSessionActive}>
             {upcoming.exercises.map((ex) => {
               const exLogs = activeLogsByExercise.get(ex.id) ?? [];
               const allDone =
@@ -1369,6 +1370,11 @@ function VolcMcpApp() {
                 </div>
               );
             })}
+          </div>
+          <div
+            className={`volc-progressive-blur${isSessionActive ? ' unlocked' : ''}`}
+            aria-hidden="true"
+          />
           </div>
         </section>
       )}
@@ -1495,7 +1501,8 @@ function VolcMcpApp() {
                 {selectedDayWorkouts[selectedWorkoutIdx].notes && (
                   <div className="volc-chart-sub">{selectedDayWorkouts[selectedWorkoutIdx].notes}</div>
                 )}
-                <div className="volc-exercise-list">
+                <div className={`volc-exercise-stage${!isSessionActive ? ' locked' : ''}`}>
+          <div className="volc-exercise-list" aria-hidden={!isSessionActive}>
                   {selectedDayWorkouts[selectedWorkoutIdx].exercises.map((ex, i) => (
                     <div key={`${ex.name}-${i}`} className="volc-modal-ex-row">
                       <button
