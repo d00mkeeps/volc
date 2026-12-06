@@ -430,7 +430,7 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
               x={labelPos.x}
               y={labelPos.y}
               fill="#888888"
-              fontSize="9.5"
+              fontSize="13"
               fontWeight="500"
               textAnchor="middle"
               dominantBaseline="middle"
