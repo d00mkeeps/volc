@@ -182,8 +182,8 @@ body {
     gap: 12px;
   }
   .volc-exercise-row {
-    gap: 10px;
-    padding: 13px 8px;
+    gap: 14px;
+    padding: 15px 8px;
   }
   .volc-exercise-load {
     min-width: 48px;
@@ -745,8 +745,8 @@ body {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: start;
-  gap: 12px;
-  padding: 14px 10px;
+  gap: 16px;
+  padding: 16px 10px;
   border-radius: var(--radius);
   transition: background-color 0.15s ease;
 }
@@ -883,9 +883,9 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
-  margin: -6px -8px -8px 0;
-  padding: 6px 8px 8px;
+  gap: 8px;
+  margin: 0 -4px 0 0;
+  padding: 8px 10px 10px;
   border-radius: var(--radius);
   transition: background-color 0.18s ease, box-shadow 0.18s ease;
 }
@@ -906,7 +906,8 @@ body {
 .volc-set-headers {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 8px;
+  margin-bottom: 2px;
 }
 
 .volc-set-col-label {
@@ -927,7 +928,7 @@ body {
   margin: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 8px;
   font-family: var(--font);
   -webkit-tap-highlight-color: transparent;
   transition: transform 0.1s ease;
