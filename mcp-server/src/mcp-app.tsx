@@ -1215,15 +1215,19 @@ function VolcMcpApp() {
             </div>
           </div>
 
-          <div className="volc-meta-row" style={{ marginTop: 0 }}>
-            <span className="volc-pill tabular">{upcoming.exercises.length} exercises</span>
-            <span className="volc-pill tabular">{totalPlannedSets} sets</span>
-            <span className="volc-pill tabular">~{upcoming.estimatedMinutes} min</span>
-            {upcoming.focus.map((f) => (
-              <span key={f} className="volc-pill accent">
-                {f}
-              </span>
-            ))}
+          <div className={`volc-meta-collapse${isSessionActive ? ' hidden' : ''}`} aria-hidden={isSessionActive}>
+            <div className="volc-meta-collapse-inner">
+              <div className="volc-meta-row" style={{ marginTop: 0 }}>
+                <span className="volc-pill tabular">{upcoming.exercises.length} exercises</span>
+                <span className="volc-pill tabular">{totalPlannedSets} sets</span>
+                <span className="volc-pill tabular">~{upcoming.estimatedMinutes} min</span>
+                {upcoming.focus.map((f) => (
+                  <span key={f} className="volc-pill accent">
+                    {f}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="volc-exercise-list">
