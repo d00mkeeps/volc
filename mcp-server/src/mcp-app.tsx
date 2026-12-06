@@ -544,6 +544,7 @@ function StrengthTrendsChart({
 
 function VolcMcpApp() {
   const [activeTab, setActiveTab] = useState<TabKey>('upcoming');
+  const [slideDir, setSlideDir] = useState<'left' | 'right' | null>(null);
   const [timeframe, setTimeframe] = useState<TimeframeKey>('1month');
   const [upcoming, setUpcoming] = useState<UpcomingWorkout | null>(null);
   const [session, setSession] = useState<ActiveWorkoutSession | null>(null);
@@ -679,6 +680,9 @@ function VolcMcpApp() {
   );
 
   const handleSelectTab = (tab: TabKey) => {
+    if (tab !== activeTab) {
+      setSlideDir(tab === 'progress' ? 'right' : 'left');
+    }
     setActiveTab(tab);
     if (tab === 'progress' && !dashboard && app) {
       void callToolAndSync('get_progress', { timeframe }, undefined, { preserveTab: 'progress' });
@@ -974,7 +978,12 @@ function VolcMcpApp() {
       )}
 
       {activeTab === 'upcoming' && upcoming && (
-        <section key="upcoming" className="volc-card volc-fade-in">
+        <section
+          key="upcoming"
+          className={`volc-card ${
+            slideDir === 'left' ? 'volc-slide-from-left' : slideDir === 'right' ? 'volc-slide-from-right' : 'volc-fade-in'
+          }`}
+        >
           <div className="volc-card-header">
             <div>
               <div className="volc-eyebrow">
@@ -1076,7 +1085,12 @@ function VolcMcpApp() {
       )}
 
       {activeTab === 'progress' && currentTfData && (
-        <div key="progress" className="volc-progress-view volc-fade-in">
+        <div
+          key="progress"
+          className={`volc-progress-view ${
+            slideDir === 'right' ? 'volc-slide-from-right' : slideDir === 'left' ? 'volc-slide-from-left' : 'volc-fade-in'
+          }`}
+        >
           <div className="volc-timeframe-bar">
             <div className="volc-tabs" aria-label="Timeframe">
               {TIMEFRAME_LABELS.map((tf) => (
