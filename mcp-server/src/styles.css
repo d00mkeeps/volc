@@ -48,9 +48,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border-radius: var(--border-radius-lg, 14px);
-  border: 1px solid var(--border);
-  overflow: hidden;
 }
 
 @keyframes volcFadeIn {
@@ -130,8 +127,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
 }
 
 .volc-header-tabs {
@@ -247,20 +243,18 @@ body {
   transform: scale(0.98);
 }
 
-/* Flat Sections (no nested cards for max mobile width) */
+/* Flat Sections (no nested cards or borders for max mobile width) */
 .volc-card {
   background: transparent;
   border: none;
-  border-top: 1px solid var(--border);
   border-radius: 0;
-  padding: 12px 0 0;
+  padding: 8px 0 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
 .volc-shell > .volc-card {
-  border-top: none;
   padding-top: 0;
 }
 
@@ -366,7 +360,6 @@ body {
 .volc-exercise-list {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--border);
 }
 
 .volc-exercise-row {
@@ -375,7 +368,6 @@ body {
   align-items: center;
   gap: 12px;
   padding: 10px 4px;
-  border-bottom: 1px solid var(--border);
   transition: background-color 0.15s ease;
 }
 
@@ -592,9 +584,7 @@ body {
 .volc-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  padding: 10px 0;
+  padding: 8px 0;
 }
 
 .volc-kpi-card {
@@ -606,10 +596,6 @@ body {
 
 .volc-kpi-card:first-child {
   padding-left: 0;
-}
-
-.volc-kpi-card:not(:first-child) {
-  border-left: 1px solid var(--border);
 }
 
 .volc-kpi-label {
