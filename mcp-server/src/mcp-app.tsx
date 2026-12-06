@@ -1501,8 +1501,7 @@ function VolcMcpApp() {
                 {selectedDayWorkouts[selectedWorkoutIdx].notes && (
                   <div className="volc-chart-sub">{selectedDayWorkouts[selectedWorkoutIdx].notes}</div>
                 )}
-                <div className={`volc-exercise-stage${!isSessionActive ? ' locked' : ''}`}>
-          <div className="volc-exercise-list" aria-hidden={!isSessionActive}>
+                <div className="volc-exercise-list">
                   {selectedDayWorkouts[selectedWorkoutIdx].exercises.map((ex, i) => (
                     <div key={`${ex.name}-${i}`} className="volc-modal-ex-row">
                       <button
