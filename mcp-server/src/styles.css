@@ -331,9 +331,9 @@ body {
   padding-top: 4px;
 }
 
-.volc-charts-grid > .volc-card:first-child {
+.volc-progress-view .volc-card {
   border-top: none;
-  padding-top: 0;
+  padding-top: 4px;
 }
 
 @media (min-width: 601px) {
@@ -854,15 +854,20 @@ body {
 .volc-timeframe-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 12px;
+}
+
+.volc-timeframe-bar .volc-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .volc-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  border-bottom: 1px solid var(--border);
-  padding: 4px 0 10px;
+  padding: 4px 0 8px;
 }
 
 .volc-kpi-card {
