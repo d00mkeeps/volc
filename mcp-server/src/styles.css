@@ -421,8 +421,10 @@ body {
   border-top: 1px solid var(--border);
 }
 
-.volc-exercise-row:hover {
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .volc-exercise-row:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .volc-exercise-name {
@@ -446,6 +448,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  -webkit-tap-highlight-color: transparent;
   transition: color 0.14s ease;
 }
 
@@ -483,6 +486,7 @@ body {
   display: block;
   width: 100%;
   font-family: var(--font);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .volc-exercise-desc-text {
