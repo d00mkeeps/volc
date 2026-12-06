@@ -312,15 +312,19 @@ body {
 
 .volc-upcoming-top {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 2fr 1fr;
   align-items: center;
   gap: 12px;
 }
 
-.volc-upcoming-top-half {
+.volc-upcoming-title-col {
+  min-width: 0;
+}
+
+.volc-upcoming-action-col {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
 }
 
 .volc-eyebrow {
