@@ -114,7 +114,7 @@ interface StrengthTrendItem {
   current_e1rm: number;
   delta_kg: number;
   delta_pct: number;
-  points: Array<{ date: string; e1rm: number }>;
+  points: Array<{ date: string; e1rm: number; weight?: number | null; reps?: number | null }>;
 }
 
 interface VolcPayload {
@@ -385,6 +385,8 @@ function StrengthTrendsChart({
     name: string;
     date: string;
     e1rm: number;
+    weight?: number | null;
+    reps?: number | null;
     color: string;
   } | null>(null);
 
@@ -482,6 +484,8 @@ function StrengthTrendsChart({
             y: yForKg(p.e1rm),
             date: p.date,
             e1rm: p.e1rm,
+            weight: p.weight ?? null,
+            reps: p.reps ?? null,
           }));
           const pathD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
           return (
@@ -506,7 +510,14 @@ function StrengthTrendsChart({
                       setSelectedPoint((prev) =>
                         prev && prev.name === t.name && prev.date === pt.date
                           ? null
-                          : { name: t.name, date: pt.date, e1rm: pt.e1rm, color }
+                          : {
+                              name: t.name,
+                              date: pt.date,
+                              e1rm: pt.e1rm,
+                              weight: pt.weight,
+                              reps: pt.reps,
+                              color,
+                            }
                       )
                     }
                   >
@@ -550,7 +561,16 @@ function StrengthTrendsChart({
             {selectedPoint.name}
           </button>
           <span className="volc-trend-val tabular">{selectedPoint.date}</span>
-          <span className="volc-trend-readout-val tabular">{selectedPoint.e1rm} kg e1RM</span>
+          {selectedPoint.weight != null && selectedPoint.reps != null ? (
+            <span className="volc-trend-readout-val tabular">
+              {selectedPoint.weight > 0 ? `${selectedPoint.weight} kg` : 'BW'} × {selectedPoint.reps}{' '}
+              <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>
+                ({selectedPoint.e1rm} kg e1RM)
+              </span>
+            </span>
+          ) : (
+            <span className="volc-trend-readout-val tabular">{selectedPoint.e1rm} kg e1RM</span>
+          )}
           <button
             type="button"
             className="volc-trend-readout-close"

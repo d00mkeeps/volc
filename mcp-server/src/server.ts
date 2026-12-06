@@ -179,7 +179,7 @@ export interface StrengthTrendItem {
   current_e1rm: number;
   delta_kg: number;
   delta_pct: number;
-  points: Array<{ date: string; e1rm: number }>;
+  points: Array<{ date: string; e1rm: number; weight?: number | null; reps?: number | null }>;
 }
 
 interface BackendWorkoutExercise {
@@ -547,7 +547,13 @@ function buildRecentWorkoutDetails(
 
 function computeStrengthTrends(workouts: BackendWorkout[]): StrengthTrendItem[] {
   const computeWindow = (minDateMs: number): StrengthTrendItem[] => {
-    const byExercise = new Map<string, { displayName: string; byDate: Map<string, number> }>();
+    const byExercise = new Map<
+      string,
+      {
+        displayName: string;
+        byDate: Map<string, { e1rm: number; weight: number | null; reps: number | null }>;
+      }
+    >();
     const sorted = workouts
       .filter((w) => !w.is_template && w.created_at && Date.parse(w.created_at) >= minDateMs)
       .slice()
@@ -560,6 +566,8 @@ function computeStrengthTrends(workouts: BackendWorkout[]): StrengthTrendItem[] 
         const key = (ex.name || '').trim().toLowerCase();
         if (!key) continue;
         let bestForSession = 0;
+        let bestWeight: number | null = null;
+        let bestReps: number | null = null;
         for (const s of ex.workout_exercise_sets ?? []) {
           if (s.is_completed === false) continue;
           const rawE1rm =
@@ -570,7 +578,11 @@ function computeStrengthTrends(workouts: BackendWorkout[]): StrengthTrendItem[] 
                 ? s.weight
                 : s.weight * (1 + s.reps / 30)
               : 0;
-          if (rawE1rm > bestForSession) bestForSession = rawE1rm;
+          if (rawE1rm > bestForSession) {
+            bestForSession = rawE1rm;
+            bestWeight = typeof s.weight === 'number' ? s.weight : null;
+            bestReps = typeof s.reps === 'number' ? s.reps : null;
+          }
         }
         if (bestForSession <= 0) continue;
         let entry = byExercise.get(key);
@@ -578,8 +590,14 @@ function computeStrengthTrends(workouts: BackendWorkout[]): StrengthTrendItem[] 
           entry = { displayName: ex.name.trim(), byDate: new Map() };
           byExercise.set(key, entry);
         }
-        const prev = entry.byDate.get(dateStr) ?? 0;
-        if (bestForSession > prev) entry.byDate.set(dateStr, Math.round(bestForSession * 10) / 10);
+        const prev = entry.byDate.get(dateStr)?.e1rm ?? 0;
+        if (bestForSession > prev) {
+          entry.byDate.set(dateStr, {
+            e1rm: Math.round(bestForSession * 10) / 10,
+            weight: bestWeight,
+            reps: bestReps,
+          });
+        }
       }
     }
 
@@ -587,7 +605,7 @@ function computeStrengthTrends(workouts: BackendWorkout[]): StrengthTrendItem[] 
     for (const entry of byExercise.values()) {
       const points = Array.from(entry.byDate.entries())
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, e1rm]) => ({ date, e1rm }));
+        .map(([date, info]) => ({ date, e1rm: info.e1rm, weight: info.weight, reps: info.reps }));
       if (points.length < 2) continue;
       const start = points[0].e1rm;
       const current = points[points.length - 1].e1rm;
