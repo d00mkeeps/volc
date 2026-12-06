@@ -367,7 +367,7 @@ function mapBackendWorkoutToUpcoming(
     title: w.name || 'Scheduled Workout',
     focus: [],
     scheduledLabel: w.is_template ? 'Template · Next Up' : w.scheduled_time ? `Scheduled · ${w.scheduled_time}` : 'Next Workout',
-    estimatedMinutes: Math.max(20, exercises.length * 9),
+    estimatedMinutes: Math.max(20, Math.round((exercises.length * 9) / 5) * 5),
     exercises,
   };
 }
