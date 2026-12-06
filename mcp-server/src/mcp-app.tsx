@@ -1071,26 +1071,36 @@ function VolcMcpApp() {
                         const log = exLogs.find((l) => l.setIndex === b.setNumber);
                         const isDone = Boolean(log?.completed);
                         const isBursting = Boolean(burstKeys[`${ex.id}:${b.setNumber}`]);
+                        const content = (
+                          <>
+                            <span className={`volc-set-box tabular${isDone ? ' done' : ''}${isBursting ? ' burst' : ''}`}>
+                              <span className="volc-set-box-num">
+                                S{b.setNumber}{isDone ? ' ✓' : ''}
+                              </span>
+                              <span className="volc-set-box-reps">{b.repsLabel}</span>
+                            </span>
+                            <span className={`volc-set-box tabular${isDone ? ' done' : ''}${isBursting ? ' burst' : ''}`}>
+                              <span className="volc-set-box-num">WT</span>
+                              <span className="volc-set-box-reps">{b.weightLabel}</span>
+                            </span>
+                          </>
+                        );
                         if (isSessionActive) {
                           return (
                             <button
                               key={b.setNumber}
                               type="button"
-                              className={`volc-set-box interactive tabular${isDone ? ' done' : ''}${isBursting ? ' burst' : ''}`}
+                              className="volc-set-pair interactive"
                               aria-pressed={isDone}
                               onClick={() => handleToggleSet(ex.id, b.setNumber)}
                             >
-                              <span className="volc-set-box-num">
-                                S{b.setNumber}{isDone ? ' ✓' : ''}
-                              </span>
-                              <span className="volc-set-box-reps">{b.repsLabel}</span>
+                              {content}
                             </button>
                           );
                         }
                         return (
-                          <div key={b.setNumber} className="volc-set-box tabular">
-                            <span className="volc-set-box-num">S{b.setNumber}</span>
-                            <span className="volc-set-box-reps">{b.repsLabel}</span>
+                          <div key={b.setNumber} className="volc-set-pair">
+                            {content}
                           </div>
                         );
                       })}

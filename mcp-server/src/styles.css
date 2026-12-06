@@ -557,12 +557,38 @@ body {
   text-align: right;
 }
 
-/* Set Boxes (always visible with rep range inside) */
+/* Set Boxes (always visible with rep range & weight inside) */
 .volc-set-boxes {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin-top: 8px;
+}
+
+.volc-set-pair {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+  font-family: var(--font);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s ease;
+}
+
+.volc-set-pair.interactive {
+  cursor: pointer;
+}
+
+.volc-set-pair.interactive:hover .volc-set-box:not(.done) {
+  border-color: var(--text-muted);
+}
+
+.volc-set-pair.interactive:active {
+  transform: scale(0.96);
 }
 
 .volc-set-box {
