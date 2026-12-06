@@ -1374,7 +1374,13 @@ function VolcMcpApp() {
           <div
             className={`volc-progressive-blur${isSessionActive ? ' unlocked' : ''}`}
             aria-hidden="true"
-          />
+          >
+            <div className="volc-blur-band volc-blur-1" />
+            <div className="volc-blur-band volc-blur-2" />
+            <div className="volc-blur-band volc-blur-3" />
+            <div className="volc-blur-band volc-blur-4" />
+            <div className="volc-blur-tint" />
+          </div>
           </div>
         </section>
       )}

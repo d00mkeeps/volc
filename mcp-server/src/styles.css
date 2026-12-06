@@ -565,41 +565,67 @@ body {
 }
 
 .volc-exercise-stage.locked {
-  max-height: 148px;
+  max-height: 175px;
   overflow: hidden;
 }
 
 .volc-progressive-blur {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.12) 0%,
-    rgba(0, 0, 0, 0.52) 42%,
-    rgba(0, 0, 0, 0.9) 78%,
-    #000000 100%
-  );
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  mask-image: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.15) 0%,
-    rgba(0, 0, 0, 0.78) 42%,
-    #000000 78%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.15) 0%,
-    rgba(0, 0, 0, 0.78) 42%,
-    #000000 78%
-  );
   opacity: 1;
-  transition: opacity 0.25s ease-out;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 2;
 }
 
 .volc-progressive-blur.unlocked {
   opacity: 0;
+  pointer-events: none;
+}
+
+.volc-blur-band {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.volc-blur-1 {
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 28%, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 28%, #000 100%);
+}
+
+.volc-blur-2 {
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  mask-image: linear-gradient(to bottom, transparent 18%, #000 52%, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 18%, #000 52%, #000 100%);
+}
+
+.volc-blur-3 {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  mask-image: linear-gradient(to bottom, transparent 38%, #000 76%, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 38%, #000 76%, #000 100%);
+}
+
+.volc-blur-4 {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  mask-image: linear-gradient(to bottom, transparent 58%, #000 94%, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 58%, #000 94%, #000 100%);
+}
+
+.volc-blur-tint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.32) 38%,
+    rgba(0, 0, 0, 0.78) 72%,
+    #000000 96%
+  );
   pointer-events: none;
 }
 
