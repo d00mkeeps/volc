@@ -612,6 +612,8 @@ function StrengthTrendsChart({
 function VolcMcpApp() {
   const [activeTab, setActiveTab] = useState<TabKey>('upcoming');
   const [slideDir, setSlideDir] = useState<'left' | 'right' | null>(null);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
+  const swipeStartRef = React.useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
   const [timeframe, setTimeframe] = useState<TimeframeKey>('1month');
   const [upcoming, setUpcoming] = useState<UpcomingWorkout | null>(null);
   const [session, setSession] = useState<ActiveWorkoutSession | null>(null);
@@ -754,6 +756,55 @@ function VolcMcpApp() {
     if (tab === 'progress' && !dashboard && app) {
       void callToolAndSync('get_progress', { timeframe }, undefined, { preserveTab: 'progress' });
     }
+  };
+
+  const handleSwipeTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    swipeStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      locked: null,
+    };
+  };
+
+  const handleSwipeTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    if (!start || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
+
+    if (!start.locked) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+        start.locked = 'y';
+        return;
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        start.locked = 'x';
+      } else {
+        return;
+      }
+    }
+
+    if (start.locked === 'x') {
+      const canSwipeLeft = activeTab === 'upcoming' && dx < 0;
+      const canSwipeRight = activeTab === 'progress' && dx > 0;
+      const factor = canSwipeLeft || canSwipeRight ? 0.24 : 0.08;
+      setDragOffsetX(Math.max(-44, Math.min(44, dx * factor)));
+    }
+  };
+
+  const handleSwipeTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (start && start.locked === 'x' && e.changedTouches.length > 0) {
+      const dx = e.changedTouches[0].clientX - start.x;
+      if (dx < -48 && activeTab === 'upcoming') {
+        handleSelectTab('progress');
+      } else if (dx > 48 && activeTab === 'progress') {
+        handleSelectTab('upcoming');
+      }
+    }
+    setDragOffsetX(0);
   };
 
   const handleSelectTimeframe = (tf: TimeframeKey) => {
@@ -980,7 +1031,11 @@ function VolcMcpApp() {
         </div>
 
         <div className="volc-header-tabs">
-          <nav className="volc-tabs" aria-label="Volc views">
+          <nav className="volc-tabs volc-tabs-segmented" aria-label="Volc views">
+            <span
+              className={`volc-tab-slider${activeTab === 'progress' ? ' right' : ''}`}
+              aria-hidden="true"
+            />
             <button
               type="button"
               className={`volc-tab${activeTab === 'upcoming' ? ' active' : ''}`}
@@ -1036,6 +1091,20 @@ function VolcMcpApp() {
         </div>
       )}
 
+      <div
+        className="volc-swipe-stage"
+        onTouchStart={handleSwipeTouchStart}
+        onTouchMove={handleSwipeTouchMove}
+        onTouchEnd={handleSwipeTouchEnd}
+        onTouchCancel={() => {
+          swipeStartRef.current = null;
+          setDragOffsetX(0);
+        }}
+        style={{
+          transform: dragOffsetX ? `translateX(${dragOffsetX.toFixed(1)}px)` : undefined,
+          transition: dragOffsetX === 0 ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+        }}
+      >
       {activeTab === 'upcoming' && upcoming && (
         <section
           key="upcoming"
@@ -1257,6 +1326,7 @@ function VolcMcpApp() {
           </div>
         </div>
       )}
+      </div>
 
       {selectedDate && (
         <div
