@@ -919,7 +919,7 @@ function VolcMcpApp() {
               className={`volc-tab${activeTab === 'upcoming' ? ' active' : ''}`}
               onClick={() => handleSelectTab('upcoming')}
             >
-              Upcoming
+              Workout
             </button>
             <button
               type="button"
