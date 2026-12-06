@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useApp, useAutoResize, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import './styles.css';
@@ -349,10 +349,10 @@ function LavaStoneCanvas({
 }
 
 function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
-  const size = 240;
+  const size = 150;
   const cx = size / 2;
   const cy = size / 2;
-  const maxR = 82;
+  const maxR = 50;
   const levels = [0.25, 0.5, 0.75, 1];
 
   const maxSets = Math.max(1, ...items.map((i) => i.sets));
@@ -377,8 +377,8 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
     <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
       <svg
         width="100%"
-        viewBox={`-18 -6 ${size + 36} ${size + 12}`}
-        style={{ width: '100%', height: 'auto', maxWidth: 190, maxHeight: 170, display: 'block' }}
+        viewBox={`-42 -14 ${size + 84} ${size + 28}`}
+        style={{ width: '100%', height: 'auto', maxWidth: size + 84, display: 'block' }}
       >
       {levels.map((lvl) => {
         const ring = Array.from({ length: count }, (_, idx) => {
@@ -422,7 +422,7 @@ function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
 
       {items.map((item, idx) => {
         const p = pointAt(idx, item.sets / maxSets);
-        const labelPos = pointAt(idx, 1.23);
+        const labelPos = pointAt(idx, 1.3);
         return (
           <g key={item.muscle}>
             <circle cx={p.x} cy={p.y} r="3" fill="#f84f3e" />
@@ -683,9 +683,9 @@ function StrengthTrendsChart({
   const maxKg = Math.ceil(rawMax + spanKg * 0.1);
   const rangeKg = Math.max(1, maxKg - minKg);
 
-  const W = 520;
+  const W = 340;
   const H = 104;
-  const padL = 42;
+  const padL = 34;
   const padR = 12;
   const padT = 12;
   const padB = 22;
@@ -717,7 +717,7 @@ function StrengthTrendsChart({
                 strokeDasharray={frac === 0 ? undefined : '3 3'}
                 strokeWidth="1"
               />
-              <text x={padL - 6} y={y + 3} fill="#666666" fontSize="9.5" textAnchor="end">
+              <text x={padL - 6} y={y + 3} fill="#666666" fontSize="13" textAnchor="end">
                 {val} kg
               </text>
             </g>
@@ -726,11 +726,11 @@ function StrengthTrendsChart({
 
         {allDates.length > 0 && (
           <>
-            <text x={padL} y={H - 5} fill="#666666" fontSize="9.5" textAnchor="start">
+            <text x={padL} y={H - 5} fill="#666666" fontSize="13" textAnchor="start">
               {allDates[0].slice(5)}
             </text>
             {allDates.length > 1 && (
-              <text x={W - padR} y={H - 5} fill="#666666" fontSize="9.5" textAnchor="end">
+              <text x={W - padR} y={H - 5} fill="#666666" fontSize="13" textAnchor="end">
                 {allDates[allDates.length - 1].slice(5)}
               </text>
             )}
@@ -973,6 +973,25 @@ function VolcMcpApp() {
 
   useHostStyles(app);
   useAutoResize(app);
+
+  // Mobile hosts report safe-area insets (notch / home indicator) via host context. Expose them as
+  // CSS variables so .volc-shell can pad its content; falls back to env() for plain browsers.
+  useEffect(() => {
+    if (!app) return;
+    const root = document.documentElement;
+    const apply = (insets?: { top: number; right: number; bottom: number; left: number }) => {
+      if (!insets) return;
+      root.style.setProperty('--safe-top', `${insets.top}px`);
+      root.style.setProperty('--safe-right', `${insets.right}px`);
+      root.style.setProperty('--safe-bottom', `${insets.bottom}px`);
+      root.style.setProperty('--safe-left', `${insets.left}px`);
+    };
+    apply(app.getHostContext()?.safeAreaInsets);
+    const onChange = (ctx: { safeAreaInsets?: { top: number; right: number; bottom: number; left: number } }) =>
+      apply(ctx.safeAreaInsets);
+    app.addEventListener('hostcontextchanged', onChange);
+    return () => app.removeEventListener('hostcontextchanged', onChange);
+  }, [app]);
 
   const callToolAndSync = useCallback(
     async (
