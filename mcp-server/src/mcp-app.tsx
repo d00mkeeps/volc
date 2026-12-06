@@ -1289,17 +1289,6 @@ function VolcMcpApp() {
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className="volc-btn-secondary"
-              disabled={busyAction === 'get_progress'}
-              onClick={handleRefresh}
-            >
-              <span className={`volc-refresh-icon${busyAction === 'get_progress' ? ' spinning' : ''}`} aria-hidden="true">
-                ↻
-              </span>{' '}
-              {busyAction === 'get_progress' ? 'Syncing…' : 'Refresh'}
-            </button>
           </div>
 
           <div className="volc-kpi-grid">
