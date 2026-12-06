@@ -244,7 +244,7 @@ function ConsistencyHeatmap({
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const weeks = useMemo(() => {
-    const rows: Array<Array<{ date: string; active: boolean; isToday: boolean; isFuture: boolean; label: string }>> = [];
+    const rows: Array<Array<{ date: string; dayNum: number; active: boolean; isToday: boolean; isFuture: boolean; label: string }>> = [];
     const now = new Date();
     const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     // Monday-based day index (0 = Mon .. 6 = Sun)
@@ -256,11 +256,12 @@ function ConsistencyHeatmap({
     firstWeekMonday.setUTCDate(currentWeekMonday.getUTCDate() - 7 * 7);
 
     for (let w = 0; w < 8; w++) {
-      const row: Array<{ date: string; active: boolean; isToday: boolean; isFuture: boolean; label: string }> = [];
+      const row: Array<{ date: string; dayNum: number; active: boolean; isToday: boolean; isFuture: boolean; label: string }> = [];
       for (let d = 0; d < 7; d++) {
         const cur = new Date(firstWeekMonday);
         cur.setUTCDate(firstWeekMonday.getUTCDate() + w * 7 + d);
         const iso = cur.toISOString().slice(0, 10);
+        const dayNum = cur.getUTCDate();
         const dayWorkouts = workoutsByDate.get(iso) ?? [];
         const hasWorkout = activeSet.has(iso) || dayWorkouts.length > 0;
         const label =
@@ -271,6 +272,7 @@ function ConsistencyHeatmap({
             : iso;
         row.push({
           date: iso,
+          dayNum,
           active: hasWorkout,
           isToday: iso === todayStr,
           isFuture: iso > todayStr,
@@ -301,15 +303,19 @@ function ConsistencyHeatmap({
                   type="button"
                   title={cell.label}
                   aria-label={`Open workout from ${cell.label}`}
-                  className={`volc-heatmap-cell active interactive${cell.isToday ? ' today' : ''}`}
+                  className={`volc-heatmap-cell tabular active interactive${cell.isToday ? ' today' : ''}`}
                   onClick={() => onSelectDate(cell.date)}
-                />
+                >
+                  {cell.dayNum}
+                </button>
               ) : (
                 <div
                   key={cell.date}
                   title={cell.label}
-                  className={`volc-heatmap-cell${cell.isToday ? ' today' : ''}${cell.isFuture ? ' future' : ''}`}
-                />
+                  className={`volc-heatmap-cell tabular${cell.isToday ? ' today' : ''}${cell.isFuture ? ' future' : ''}`}
+                >
+                  {cell.dayNum}
+                </div>
               )
             )}
           </div>
