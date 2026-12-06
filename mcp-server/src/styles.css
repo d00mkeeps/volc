@@ -608,7 +608,8 @@ body {
   color: var(--text-muted);
 }
 
-.volc-exercise-desc-btn.expanded .volc-exercise-desc-text {
+.volc-exercise-desc-btn.expanded .volc-exercise-desc-text,
+.volc-exercise-desc-btn.unclamped .volc-exercise-desc-text {
   display: block;
   -webkit-line-clamp: unset;
   overflow: visible;

@@ -1265,8 +1265,8 @@ function VolcMcpApp() {
                     {ex.description && (
                       <button
                         type="button"
-                        className={`volc-exercise-desc-btn${expandedExIds[ex.id] ? ' expanded' : ''}`}
-                        aria-expanded={Boolean(expandedExIds[ex.id])}
+                        className={`volc-exercise-desc-btn${expandedExIds[ex.id] ? ' expanded' : ''}${boxes.length >= 3 ? ' unclamped' : ''}`}
+                        aria-expanded={Boolean(expandedExIds[ex.id]) || boxes.length >= 3}
                         onClick={() => toggleExerciseDesc(ex.id)}
                       >
                         <span className="volc-exercise-desc-text">{ex.description}</span>
