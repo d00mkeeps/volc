@@ -887,7 +887,7 @@ body {
 
 .volc-heatmap-row.masked {
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 0;
 }
 
 .volc-heatmap-unlock {
