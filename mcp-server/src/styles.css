@@ -352,8 +352,8 @@ body {
 
 .volc-upcoming-top {
   display: grid;
-  grid-template-columns: 2fr 1fr;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 12px;
 }
 
@@ -363,24 +363,37 @@ body {
 
 .volc-upcoming-action-col {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
+  min-width: 108px;
 }
 
 .volc-timer-controls {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
-  gap: 8px;
-  width: 100%;
+  gap: 10px;
+}
+
+.volc-pause-stack {
+  position: relative;
+  width: 62px;
+  padding-bottom: 0;
+  transition-property: padding-bottom;
+}
+
+.volc-pause-stack.expanded {
+  padding-bottom: 42px;
 }
 
 .volc-pause-btn {
+  position: relative;
+  z-index: 3;
   appearance: none;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
-  width: 34px;
+  width: 62px;
   height: 34px;
   border-radius: var(--radius);
   display: inline-flex;
@@ -390,7 +403,7 @@ body {
   cursor: pointer;
   flex-shrink: 0;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
 }
 
 .volc-pause-btn:hover {
@@ -404,6 +417,100 @@ body {
 .volc-pause-btn.paused {
   border-color: rgba(248, 79, 62, 0.5);
   color: var(--volc-light);
+}
+
+/* Liquid Lava & Basalt Stone Finish Button (equally sized 62x34, slides out from Pause/Play) */
+.volc-lava-finish-btn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  appearance: none;
+  border: none;
+  width: 62px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: #1d1f24;
+  transform: translateY(0) scale(0.9);
+  opacity: 0;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px rgba(255, 130, 82, 0.28),
+    0 0 0 rgba(248, 79, 62, 0);
+  transition-property: transform, opacity, box-shadow;
+  will-change: transform, opacity;
+}
+
+.volc-lava-finish-btn.open {
+  transform: translateY(42px) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    inset 0 0 0 1px rgba(255, 136, 86, 0.42),
+    0 6px 18px rgba(248, 79, 62, 0.32),
+    0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.volc-lava-finish-btn.open:active {
+  transform: translateY(42px) scale(0.95);
+}
+
+.volc-lava-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+@keyframes volcLiquidRimSweep {
+  0% {
+    transform: translateX(-130%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(230%) skewX(-22deg);
+  }
+}
+
+.volc-lava-finish-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 232, 210, 0.22) 48%,
+    rgba(255, 255, 255, 0.38) 52%,
+    transparent 76%
+  );
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: volcLiquidRimSweep 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.volc-lava-finish-label {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  color: #ffffff;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.92),
+    0 0 8px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
 }
 
 .volc-timer-pill {

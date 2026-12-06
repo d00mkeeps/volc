@@ -138,6 +138,216 @@ const TIMEFRAME_LABELS: Array<{ key: TimeframeKey; label: string }> = [
   { key: '2months', label: '2M' },
 ];
 
+// Precomputed 2D value-noise table for 60fps procedural lava-and-stone oil/water shader
+const NOISE_TABLE = (() => {
+  const arr = new Float32Array(256 * 256);
+  let seed = 0x9e3779b9;
+  for (let i = 0; i < arr.length; i++) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    arr[i] = ((seed >>> 0) % 65536) / 65535;
+  }
+  return arr;
+})();
+
+function sampleNoise(x: number, y: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10);
+  const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+
+  const x0 = xi & 255;
+  const x1 = (xi + 1) & 255;
+  const y0 = (yi & 255) << 8;
+  const y1 = ((yi + 1) & 255) << 8;
+
+  const a = NOISE_TABLE[y0 + x0];
+  const b = NOISE_TABLE[y0 + x1];
+  const c = NOISE_TABLE[y1 + x0];
+  const d = NOISE_TABLE[y1 + x1];
+
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function fbm2(x: number, y: number): number {
+  return sampleNoise(x, y) * 0.65 + sampleNoise(x * 2.07 + 13.7, y * 2.07 + 7.9) * 0.35;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function LavaStoneCanvas({
+  active,
+  pourTrigger,
+  completionRatio,
+  slideDurationMs,
+}: {
+  active: boolean;
+  pourTrigger: number;
+  completionRatio: number;
+  slideDurationMs: number;
+}) {
+  const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const pourStartRef = React.useRef<number>(performance.now());
+  const ratioRef = React.useRef(completionRatio);
+  const durRef = React.useRef(slideDurationMs);
+
+  ratioRef.current = completionRatio;
+  durRef.current = slideDurationMs;
+
+  React.useEffect(() => {
+    if (pourTrigger > 0) {
+      pourStartRef.current = performance.now();
+    }
+  }, [pourTrigger]);
+
+  React.useEffect(() => {
+    if (!active) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const W = 124;
+    const H = 64;
+    const field = new Float32Array(W * H);
+    const grain = new Float32Array(W * H);
+    const imgData = ctx.createImageData(W, H);
+    const data = imgData.data;
+
+    let rafId = 0;
+    const tOrigin = performance.now();
+
+    const render = (now: number) => {
+      const t = (now - tOrigin) * 0.001;
+      const sincePour = Math.max(0, now - pourStartRef.current);
+      const pourDur = Math.max(500, durRef.current);
+      const pourFrac = Math.max(0, 1 - sincePour / (pourDur * 1.15));
+      // Downward viscous pour surge while sliding out from Pause/Play button
+      const pourFlow = (1 - pourFrac * pourFrac * pourFrac) * 1.85;
+      const comp = ratioRef.current;
+
+      // Pass 1: Double-domain-warped immiscible oil & water scalar field
+      for (let y = 0; y < H; y++) {
+        const ny = (y / H) * 1.55;
+        const rowOff = y * W;
+        for (let x = 0; x < W; x++) {
+          const nx = (x / W) * 2.95;
+
+          const qx = fbm2(nx + t * 0.26, ny - pourFlow + t * 0.14);
+          const qy = fbm2(nx + 5.2 - t * 0.21, ny + 1.4 - pourFlow * 0.85);
+
+          const rx = fbm2(nx + 2.75 * qx + 1.7 + t * 0.16, ny + 2.75 * qy + 8.9);
+          const ry = fbm2(nx + 2.75 * qx + 7.4 - t * 0.19, ny + 2.75 * qy + 2.6);
+
+          const f = fbm2(nx + 2.35 * rx, ny + 2.35 * ry);
+          field[rowOff + x] = f;
+          grain[rowOff + x] = qx * 0.55 + rx * 0.45;
+        }
+      }
+
+      // Orbiting specular light for liquid shimmer
+      const lx = Math.cos(t * 1.35) * 0.55 - 0.35;
+      const ly = Math.sin(t * 1.05) * 0.45 - 0.55;
+      const lz = 0.72;
+      const lLen = Math.hypot(lx, ly, lz);
+      const lnx = lx / lLen;
+      const lny = ly / lLen;
+      const lnz = lz / lLen;
+
+      // Travelling liquid sheen band
+      const sheenPos = ((t * 0.42) % 2.2) - 0.6;
+      const thresh = 0.5 - comp * 0.07;
+
+      // Pass 2: Phase separation (basalt grey stone vs molten Volc orange lava) + 3D meniscus lighting
+      for (let y = 0; y < H; y++) {
+        const yPrev = Math.max(0, y - 1) * W;
+        const yNext = Math.min(H - 1, y + 1) * W;
+        const rowOff = y * W;
+        const uy = y / H;
+
+        for (let x = 0; x < W; x++) {
+          const idx = rowOff + x;
+          const f = field[idx];
+          const g = grain[idx];
+
+          const fx = field[rowOff + Math.min(W - 1, x + 1)] - field[rowOff + Math.max(0, x - 1)];
+          const fy = field[yNext + x] - field[yPrev + x];
+
+          // 3D surface normal from scalar gradient
+          const sx = -fx * 11.5;
+          const sy = -fy * 11.5;
+          const invN = 1 / Math.hypot(sx, sy, 1);
+          const normX = sx * invN;
+          const normY = sy * invN;
+          const normZ = invN;
+
+          const d = f - thresh;
+          // Crisp immiscible oil-vs-water meniscus boundary
+          const lava = smoothstep(-0.04, 0.04, d);
+
+          // Basalt / slate grey stone phase
+          const stoneShade = Math.max(0, Math.min(1, (g - 0.22) * 1.65));
+          const stoneBevel = Math.max(0, normX * -0.4 + normY * -0.5 + normZ * 0.55);
+          const sr = 24 + stoneShade * 48 + stoneBevel * 22;
+          const sg = 26 + stoneShade * 52 + stoneBevel * 24;
+          const sb = 32 + stoneShade * 60 + stoneBevel * 29;
+
+          // Molten orange lava phase (deep ember rim -> Volc orange -> white-gold core)
+          const core = smoothstep(0.02, 0.19, d);
+          const hotVein = smoothstep(0.13, 0.25, d);
+          const lr = 188 + core * 67;
+          const lg = 46 + core * 78 + hotVein * 82;
+          const lb = 20 + core * 22 + hotVein * 48;
+
+          let r = sr + (lr - sr) * lava;
+          let gr = sg + (lg - sg) * lava;
+          let b = sb + (lb - sb) * lava;
+
+          // Surface-tension dark meniscus groove right between oil & water
+          const meniscus = Math.exp(-(d * d) / 0.00095);
+          const grooveMul = 1 - meniscus * 0.42;
+          r *= grooveMul;
+          gr *= grooveMul;
+          b *= grooveMul;
+
+          // Wet Blinn-Phong liquid specular glint along curved droplet rims
+          const ndotl = Math.max(0, normX * lnx + normY * lny + normZ * lnz);
+          const spec = Math.pow(ndotl, 18) * (0.45 + meniscus * 0.85);
+          const ux = x / W;
+          const diag = ux * 0.75 + uy * 0.45 - sheenPos;
+          const sheen = Math.exp(-(diag * diag) / 0.035) * 0.22 * (0.4 + lava * 0.6);
+
+          const specAdd = (spec + sheen) * 255;
+          // Warm amber-white glint on lava, cool silver glint on stone
+          r = Math.min(255, r + specAdd * (0.88 + lava * 0.12));
+          gr = Math.min(255, gr + specAdd * (0.84 - lava * 0.06));
+          b = Math.min(255, b + specAdd * (0.92 - lava * 0.34));
+
+          const p = idx << 2;
+          data[p] = r;
+          data[p + 1] = gr;
+          data[p + 2] = b;
+          data[p + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      rafId = window.requestAnimationFrame(render);
+    };
+
+    rafId = window.requestAnimationFrame(render);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [active]);
+
+  return <canvas ref={canvasRef} width={124} height={64} className="volc-lava-canvas" aria-hidden="true" />;
+}
+
 function MuscleSpiderChart({ items }: { items: MuscleBalanceItem[] }) {
   const size = 240;
   const cx = size / 2;
@@ -678,6 +888,11 @@ function VolcMcpApp() {
   const [selectedWorkoutIdx, setSelectedWorkoutIdx] = useState(0);
   const [isTimerPaused, setIsTimerPaused] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isFinishRevealed, setIsFinishRevealed] = useState(false);
+  const [keepLavaCanvasMounted, setKeepLavaCanvasMounted] = useState(false);
+  const [finishRevealTick, setFinishRevealTick] = useState(0);
+  const lastFinishOpenedAtRef = React.useRef<number>(0);
+  const delayedFinishOpenRef = React.useRef<number | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toast, setToast] = useState<{
@@ -1092,6 +1307,13 @@ function VolcMcpApp() {
     if (!isSessionActive) {
       setIsTimerPaused(false);
       setElapsedSeconds(0);
+      setIsFinishRevealed(false);
+      setKeepLavaCanvasMounted(false);
+      lastFinishOpenedAtRef.current = 0;
+      if (delayedFinishOpenRef.current !== null) {
+        window.clearTimeout(delayedFinishOpenRef.current);
+        delayedFinishOpenRef.current = null;
+      }
       return;
     }
     if (session?.startedAt) {
@@ -1099,6 +1321,58 @@ function VolcMcpApp() {
       setElapsedSeconds((prev) => (prev === 0 ? diff : prev));
     }
   }, [isSessionActive, session?.startedAt]);
+
+  React.useEffect(() => {
+    if (isFinishRevealed) {
+      setKeepLavaCanvasMounted(true);
+      return;
+    }
+    const id = window.setTimeout(() => setKeepLavaCanvasMounted(false), 260);
+    return () => window.clearTimeout(id);
+  }, [isFinishRevealed]);
+
+  React.useEffect(() => {
+    return () => {
+      if (delayedFinishOpenRef.current !== null) {
+        window.clearTimeout(delayedFinishOpenRef.current);
+      }
+    };
+  }, []);
+
+  const handleTogglePause = () => {
+    triggerHaptic(10);
+    if (!isTimerPaused) {
+      setIsTimerPaused(true);
+      if (delayedFinishOpenRef.current !== null) {
+        window.clearTimeout(delayedFinishOpenRef.current);
+        delayedFinishOpenRef.current = null;
+      }
+      const now = Date.now();
+      const sinceLastOpen = now - lastFinishOpenedAtRef.current;
+      // Anti-spam: if opened again in under 2s, hold off opening until the 2s threshold expires
+      if (lastFinishOpenedAtRef.current === 0 || sinceLastOpen >= 2000) {
+        lastFinishOpenedAtRef.current = now;
+        setFinishRevealTick((n) => n + 1);
+        setIsFinishRevealed(true);
+      } else {
+        setIsFinishRevealed(false);
+        const waitMs = 2000 - sinceLastOpen;
+        delayedFinishOpenRef.current = window.setTimeout(() => {
+          delayedFinishOpenRef.current = null;
+          lastFinishOpenedAtRef.current = Date.now();
+          setFinishRevealTick((n) => n + 1);
+          setIsFinishRevealed(true);
+        }, waitMs);
+      }
+    } else {
+      setIsTimerPaused(false);
+      if (delayedFinishOpenRef.current !== null) {
+        window.clearTimeout(delayedFinishOpenRef.current);
+        delayedFinishOpenRef.current = null;
+      }
+      setIsFinishRevealed(false);
+    }
+  };
 
   React.useEffect(() => {
     if (!isSessionActive || isTimerPaused) return;
@@ -1115,6 +1389,15 @@ function VolcMcpApp() {
     const pad = (n: number) => String(n).padStart(2, '0');
     return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
   };
+
+  const totalSessionSets = Math.max(1, session?.logs.length ?? totalPlannedSets);
+  const sessionCompletionRatio = Math.min(1, Math.max(0, completedSetsCount / totalSessionSets));
+  // 0.5s – 1.2s slide-out duration scaled by sets completed out of total
+  const finishSlideOutMs = Math.round(500 + sessionCompletionRatio * 700);
+  const finishTransitionDuration = isFinishRevealed ? `${finishSlideOutMs}ms` : '190ms';
+  const finishTransitionEasing = isFinishRevealed
+    ? 'cubic-bezier(0.18, 0.88, 0.24, 1)'
+    : 'cubic-bezier(0.4, 0, 0.2, 1)';
 
   const isSyncing = busyAction !== null;
 
@@ -1233,14 +1516,57 @@ function VolcMcpApp() {
                 </button>
               ) : (
                 <div className="volc-timer-controls volc-fade-in">
-                  <button
-                    type="button"
-                    className={`volc-pause-btn${isTimerPaused ? ' paused' : ''}`}
-                    aria-label={isTimerPaused ? 'Resume workout timer' : 'Pause workout timer'}
-                    onClick={() => setIsTimerPaused((p) => !p)}
+                  <div
+                    className={`volc-pause-stack${isFinishRevealed ? ' expanded' : ''}`}
+                    style={{
+                      transitionDuration: finishTransitionDuration,
+                      transitionTimingFunction: finishTransitionEasing,
+                    }}
                   >
-                    {isTimerPaused ? '▶' : '⏸'}
-                  </button>
+                    <button
+                      type="button"
+                      className={`volc-pause-btn${isTimerPaused ? ' paused' : ''}`}
+                      aria-label={isTimerPaused ? 'Resume workout timer' : 'Pause workout timer'}
+                      aria-expanded={isFinishRevealed}
+                      onClick={handleTogglePause}
+                    >
+                      {isTimerPaused ? (
+                        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                          <path d="M2.6 1.7c0-.6.65-.98 1.18-.68l6.4 3.8c.52.31.52 1.05 0 1.36l-6.4 3.8A.79.79 0 0 1 2.6 9.3V1.7Z" />
+                        </svg>
+                      ) : (
+                        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                          <rect x="2.2" y="1.8" width="2.6" height="8.4" rx="0.8" />
+                          <rect x="7.2" y="1.8" width="2.6" height="8.4" rx="0.8" />
+                        </svg>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`volc-lava-finish-btn${isFinishRevealed ? ' open' : ''}`}
+                      tabIndex={isFinishRevealed ? 0 : -1}
+                      aria-hidden={!isFinishRevealed}
+                      disabled={busyAction === 'complete_workout'}
+                      onClick={handleCompleteWorkout}
+                      style={{
+                        transitionDuration: finishTransitionDuration,
+                        transitionTimingFunction: finishTransitionEasing,
+                      }}
+                    >
+                      <LavaStoneCanvas
+                        active={keepLavaCanvasMounted}
+                        pourTrigger={finishRevealTick}
+                        completionRatio={sessionCompletionRatio}
+                        slideDurationMs={finishSlideOutMs}
+                      />
+                      <span className="volc-lava-finish-sheen" aria-hidden="true" />
+                      <span className="volc-lava-finish-label">
+                        {busyAction === 'complete_workout' ? '…' : 'Finish'}
+                      </span>
+                    </button>
+                  </div>
+
                   <div className={`volc-timer-pill tabular${isTimerPaused ? ' paused' : ''}`}>
                     <span className="volc-timer-dot" aria-hidden="true" />
                     <span>{formatTimer(elapsedSeconds)}</span>
@@ -1262,20 +1588,6 @@ function VolcMcpApp() {
                   </span>
                 ))}
               </div>
-            </div>
-          </div>
-
-          <div className={`volc-meta-collapse${!isSessionActive ? ' hidden' : ''}`} aria-hidden={!isSessionActive}>
-            <div className="volc-meta-collapse-inner">
-              <button
-                type="button"
-                className="volc-btn-primary volc-btn-full"
-                onClick={handleCompleteWorkout}
-              >
-                {busyAction === 'complete_workout'
-                  ? 'Saving…'
-                  : `Finish (${completedSetsCount}/${session?.logs.length ?? totalPlannedSets})`}
-              </button>
             </div>
           </div>
 
