@@ -1,7 +1,7 @@
 # Volc AI Gym Coach API Reference
 
 > *Auto-generated on every push via GitHub Actions. Do not edit manually.*  
-> **Last Generated:** 2026-12-06 01:44:14 UTC  
+> **Last Generated:** 2026-12-06 01:47:13 UTC  
 > **Total Endpoints:** 58
 
 ## Endpoints Summary
